@@ -1,8 +1,9 @@
 // Build invariant: the eager chunk graph must never reach the three, pdf, fontkit
-// or xlsx chunks. Three.js must remain reachable only through the lazy ThreeDView
+// xlsx or fflate chunks. Three.js must remain reachable only through the lazy ThreeDView
 // import; pdf-lib/fontkit only through handleExportPdf's dynamic import; SheetJS
 // only through the dynamic imports in parseImportWorkbook (spreadsheet import)
-// and writeChecklistXlsx (checklist export).
+// and writeChecklistXlsx (checklist export); fflate only through the dynamic
+// imports in zipPackage/extractPackage (package export/import, cloud backup).
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
@@ -16,7 +17,7 @@ if (!entryMatch) {
 }
 
 // Fail if naming changes instead of silently asserting nothing.
-const LAZY_CHUNKS = ["three", "pdf", "fontkit", "xlsx"];
+const LAZY_CHUNKS = ["three", "pdf", "fontkit", "xlsx", "fflate"];
 const assetFiles = readdirSync(path.join(dist, "assets"));
 for (const name of LAZY_CHUNKS) {
   if (!assetFiles.some((file) => new RegExp(`^${name}-.*\\.js$`).test(file))) {
@@ -52,7 +53,7 @@ const offenders = [...eager].filter((file) =>
 if (offenders.length > 0) {
   console.error(
     `assert-chunk-graph: FAIL — the eager chunk graph statically reaches a lazy-only chunk: ${offenders.join(", ")}\n` +
-      "The 3D stack must load only via the lazy ThreeDView import, the PDF/fontkit stacks only via handleExportPdf's dynamic import, and SheetJS only via the parseImportWorkbook/writeChecklistXlsx dynamic imports. See vite.config.ts manualChunks."
+      "The 3D stack must load only via the lazy ThreeDView import, the PDF/fontkit stacks only via handleExportPdf's dynamic import, SheetJS only via the parseImportWorkbook/writeChecklistXlsx dynamic imports, and fflate only via the zipPackage/extractPackage dynamic imports. See vite.config.ts manualChunks."
   );
   process.exit(1);
 }

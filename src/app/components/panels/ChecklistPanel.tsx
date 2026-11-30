@@ -45,6 +45,7 @@ import {
   SegmentedToggleGroupItem
 } from "../ui/segmented";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { preloadImportWizard } from "../deferredAppDialogs";
 
 type ChecklistFilter = "all" | "placed" | "unplaced";
 
@@ -832,8 +833,14 @@ export function ChecklistPanel({
             captured as the dialog's "restore" value while the menu's exit
             animation overlaps the dialog mount — cancelling the dialog then
             re-applies pointer-events:none to body and freezes the app. Same
-            bug and fix as the topbar Export menu (e954cb2). */}
-        <DropdownMenu modal={false}>
+            bug and fix as the topbar Export menu (e954cb2). Opening it warms
+            the Bulk import wizard's code. */}
+        <DropdownMenu
+          modal={false}
+          onOpenChange={(open) => {
+            if (open) preloadImportWizard();
+          }}
+        >
           <DropdownMenuTrigger asChild>
             <Button className="checklist-add" variant="primary">
               <ImageSquareIcon aria-hidden="true" size={16} />

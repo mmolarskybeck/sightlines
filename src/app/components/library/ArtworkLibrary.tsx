@@ -22,6 +22,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { SegmentedToggleGroup, SegmentedToggleGroupItem } from "../ui/segmented";
+import { preloadImportWizard } from "../deferredAppDialogs";
 
 type LibraryFilter = "all" | "in-project" | "not-in-project";
 type LibrarySort = "title" | "artist" | "date";
@@ -142,7 +143,12 @@ export function ArtworkLibraryView({
               </Button>
             </>
           ) : null}
-          <Button variant="primary" onClick={onOpenImportWizard}>
+          <Button
+            variant="primary"
+            onClick={onOpenImportWizard}
+            onFocus={preloadImportWizard}
+            onPointerEnter={preloadImportWizard}
+          >
             <FileArrowUpIcon aria-hidden="true" size={16} /> Import
           </Button>
         </div>
@@ -171,7 +177,14 @@ export function ArtworkLibraryView({
           <ImageSquareIcon aria-hidden="true" size={30} />
           <h2>Build a reusable artwork library</h2>
           <p>Import works once, then add them to any project checklist on this device.</p>
-          <Button variant="primary" onClick={onOpenImportWizard}>Import artwork</Button>
+          <Button
+            variant="primary"
+            onClick={onOpenImportWizard}
+            onFocus={preloadImportWizard}
+            onPointerEnter={preloadImportWizard}
+          >
+            Import artwork
+          </Button>
         </div>
       ) : (
         <>

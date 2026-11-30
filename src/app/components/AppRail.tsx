@@ -9,6 +9,7 @@ import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { Button } from "./ui/button";
 import { Toggle } from "./ui/toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
+import { preloadSettingsDialog } from "./deferredAppDialogs";
 
 // The full-height icon rail — the layout's left anchor, spanning beside both
 // the topbar and the workspace. Its top 80×80 cell is the brand cell (the "S"
@@ -99,6 +100,7 @@ export function AppRail({
           icon={<SlidersHorizontalIcon aria-hidden="true" size={22} />}
           label="Settings"
           onClick={onOpenSettings}
+          onIntent={preloadSettingsDialog}
         />
         <RailButton
           icon={<QuestionIcon aria-hidden="true" size={22} />}
@@ -117,7 +119,8 @@ function RailButton({
   icon,
   label,
   pressed,
-  onClick
+  onClick,
+  onIntent
 }: {
   active?: boolean;
   children?: ReactNode;
@@ -128,6 +131,8 @@ function RailButton({
   // (Artwork Library) and disabled placeholders leave it off.
   pressed?: boolean;
   onClick?: () => void;
+  // Hover/focus warm-up for whatever the click opens (a deferred dialog).
+  onIntent?: () => void;
 }) {
   const control =
     pressed !== undefined ? (
@@ -152,6 +157,8 @@ function RailButton({
         size="rail"
         variant="rail"
         onClick={onClick}
+        onFocus={onIntent}
+        onPointerEnter={onIntent}
       >
         {icon}
         {children}

@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 // Mono can keep its hashed package URL.
 import "@fontsource-variable/geist-mono";
 import { App } from "./app/App";
+import { AppErrorFallback, ErrorBoundary } from "./app/components/shared/ErrorBoundary";
 import { startCloudflareWebAnalytics } from "./app/telemetry/cloudflareWebAnalytics";
 import { startAppOpenedTelemetry } from "./app/telemetry/appOpenedTelemetry";
 import "./styles/global.css";
@@ -13,6 +14,8 @@ startAppOpenedTelemetry();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary name="App" fallback={<AppErrorFallback />}>
+      <App />
+    </ErrorBoundary>
   </React.StrictMode>
 );

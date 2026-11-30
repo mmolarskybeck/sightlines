@@ -37,6 +37,7 @@ import { usePrivacyPreferences } from "./telemetry/privacyPreferences";
 import { AppRail } from "./components/AppRail";
 import { ArtworkLibraryView } from "./components/library/ArtworkLibrary";
 import { PanelResizeHandle } from "./components/shared/PanelResizeHandle";
+import { ErrorBoundary, ViewErrorFallback } from "./components/shared/ErrorBoundary";
 import { describeSharedOpeningConflict } from "./components/placement/sharedOpeningIssueCopy";
 import { selectSharedOpeningConflicts } from "../domain/placement/sharedOpeningIssues";
 import { ChecklistPanel } from "./components/panels/ChecklistPanel";
@@ -1454,96 +1455,98 @@ export function App() {
             // empty state rather than a styled wall — a dashed wall-fill would
             // read as a surface with odd styling instead of no surface at all.
             selectedWall && selectedWall.isOpenSide !== true ? (
-              <Suspense fallback={<div className="skeleton-panel" />}>
-                <ElevationView
-                  allowOverlappingPlacement={allowOverlappingPlacement}
-                  artworksById={artworksById}
-                  centerlineMm={
-                    selectedWall.defaultCenterlineHeightMm ??
-                    project.defaultCenterlineHeightMm
-                  }
-                  centerlineVisible={showCenterline}
-                  ghostsVisible={showElevationGhosts}
-                  draggingArtworkId={draggingArtworkId}
-                  getBlob={getAssetBlob}
-                  gridPrecisionFloorMm={gridPrecisionFloorMm}
-                  gridVisible={showGrid}
-                  // The display case is plan-only (its floor-vs-wall decision
-                  // needs open floor); never hand it to the elevation canvas.
-                  activeTool={activeTool === "case" ? null : activeTool}
-                  onToolChange={armOpeningTool}
-                  onPlaceOpeningOnElevation={(kind, wallId, xMm, yMm) =>
-                    void placeOpeningOnElevation(kind, wallId, xMm, yMm)
-                  }
-                  selectedArtworkId={selectedArtworkId}
-                  selectedOpeningId={selectedOpeningId}
-                  snapToGrid={snapToGrid}
-                  unit={elevationUnit}
-                  wallHeightMm={selectedWall.heightMm}
-                  wallId={selectedWall.id}
-                  wallLengthMm={selectedWall.lengthMm}
-                  wallName={selectedWall.name}
-                  walls={wallsForSwitcher}
-                  viewport={elevationViewport}
-                  onViewportChange={setElevationViewport}
-                  measurementActive={measurementActive}
-                  measurementState={
-                    measurement.state.context.kind === "elevation" ? measurement.state : undefined
-                  }
-                  onMeasurementDispatch={measurement.dispatch}
-                  previewPositionsById={arrangeSession?.previewById}
-                  arrangeSessionMode={arrangeSession?.mode ?? null}
-                  onMoveOpening={(wallObjectId, xMm, yMm) => {
-                    // A move of a session member (alt-drag of one work in the
-                    // group) stays inside the live preview — the session's
-                    // single commit will carry it; everything else commits
-                    // directly as before.
-                    if (
-                      routeMoveThroughSession([{ id: wallObjectId, xMm, yMm }], {
-                        requireMembership: true
-                      })
-                    ) {
-                      return;
+              <ErrorBoundary name="Elevation" fallback={<ViewErrorFallback viewName="elevation" />}>
+                <Suspense fallback={<div className="skeleton-panel" />}>
+                  <ElevationView
+                    allowOverlappingPlacement={allowOverlappingPlacement}
+                    artworksById={artworksById}
+                    centerlineMm={
+                      selectedWall.defaultCenterlineHeightMm ??
+                      project.defaultCenterlineHeightMm
                     }
-                    void moveOpening(wallObjectId, xMm, yMm, allowOverlappingPlacement);
-                  }}
-                  onMovePlacement={(wallObjectId, xMm, yMm) => {
-                    if (
-                      routeMoveThroughSession([{ id: wallObjectId, xMm, yMm }], {
-                        requireMembership: true
-                      })
-                    ) {
-                      return;
+                    centerlineVisible={showCenterline}
+                    ghostsVisible={showElevationGhosts}
+                    draggingArtworkId={draggingArtworkId}
+                    getBlob={getAssetBlob}
+                    gridPrecisionFloorMm={gridPrecisionFloorMm}
+                    gridVisible={showGrid}
+                    // The display case is plan-only (its floor-vs-wall decision
+                    // needs open floor); never hand it to the elevation canvas.
+                    activeTool={activeTool === "case" ? null : activeTool}
+                    onToolChange={armOpeningTool}
+                    onPlaceOpeningOnElevation={(kind, wallId, xMm, yMm) =>
+                      void placeOpeningOnElevation(kind, wallId, xMm, yMm)
                     }
-                    void moveArtworkPlacement(wallObjectId, xMm, yMm, allowOverlappingPlacement);
-                  }}
-                  onPlaceArtwork={(artworkId, wallId, xMm, yMm, seatOnShelfId) =>
-                    void placeArtwork(artworkId, wallId, xMm, yMm, allowOverlappingPlacement, { seatOnShelfId })
-                  }
-                  selectedObjectIds={selectedObjectIds}
-                  onMoveWallObjects={(moves) => {
-                    // With a session open, a group drag becomes more live
-                    // preview (one undo entry on session commit); without one
-                    // it keeps committing directly as "Move N objects".
-                    if (routeMoveThroughSession(moves, { requireMembership: false })) {
-                      return;
+                    selectedArtworkId={selectedArtworkId}
+                    selectedOpeningId={selectedOpeningId}
+                    snapToGrid={snapToGrid}
+                    unit={elevationUnit}
+                    wallHeightMm={selectedWall.heightMm}
+                    wallId={selectedWall.id}
+                    wallLengthMm={selectedWall.lengthMm}
+                    wallName={selectedWall.name}
+                    walls={wallsForSwitcher}
+                    viewport={elevationViewport}
+                    onViewportChange={setElevationViewport}
+                    measurementActive={measurementActive}
+                    measurementState={
+                      measurement.state.context.kind === "elevation" ? measurement.state : undefined
                     }
-                    void moveWallObjectsGroup(moves, allowOverlappingPlacement);
-                  }}
-                  onMarqueeSelect={(ids, additive) =>
-                    // An additive (shift) marquee extends the selection; a plain
-                    // one replaces it. The union preserves already-selected ids'
-                    // order so repeated shift-marquees stay stable.
-                    setObjectSelection(
-                      additive ? [...new Set([...selectedObjectIds, ...ids])] : ids
-                    )
-                  }
-                  exportMode={snapshotExportMode}
-                  onSvgElementChange={(el) => {
-                    elevationSvgElementRef.current = el;
-                  }}
-                />
-              </Suspense>
+                    onMeasurementDispatch={measurement.dispatch}
+                    previewPositionsById={arrangeSession?.previewById}
+                    arrangeSessionMode={arrangeSession?.mode ?? null}
+                    onMoveOpening={(wallObjectId, xMm, yMm) => {
+                      // A move of a session member (alt-drag of one work in the
+                      // group) stays inside the live preview — the session's
+                      // single commit will carry it; everything else commits
+                      // directly as before.
+                      if (
+                        routeMoveThroughSession([{ id: wallObjectId, xMm, yMm }], {
+                          requireMembership: true
+                        })
+                      ) {
+                        return;
+                      }
+                      void moveOpening(wallObjectId, xMm, yMm, allowOverlappingPlacement);
+                    }}
+                    onMovePlacement={(wallObjectId, xMm, yMm) => {
+                      if (
+                        routeMoveThroughSession([{ id: wallObjectId, xMm, yMm }], {
+                          requireMembership: true
+                        })
+                      ) {
+                        return;
+                      }
+                      void moveArtworkPlacement(wallObjectId, xMm, yMm, allowOverlappingPlacement);
+                    }}
+                    onPlaceArtwork={(artworkId, wallId, xMm, yMm, seatOnShelfId) =>
+                      void placeArtwork(artworkId, wallId, xMm, yMm, allowOverlappingPlacement, { seatOnShelfId })
+                    }
+                    selectedObjectIds={selectedObjectIds}
+                    onMoveWallObjects={(moves) => {
+                      // With a session open, a group drag becomes more live
+                      // preview (one undo entry on session commit); without one
+                      // it keeps committing directly as "Move N objects".
+                      if (routeMoveThroughSession(moves, { requireMembership: false })) {
+                        return;
+                      }
+                      void moveWallObjectsGroup(moves, allowOverlappingPlacement);
+                    }}
+                    onMarqueeSelect={(ids, additive) =>
+                      // An additive (shift) marquee extends the selection; a plain
+                      // one replaces it. The union preserves already-selected ids'
+                      // order so repeated shift-marquees stay stable.
+                      setObjectSelection(
+                        additive ? [...new Set([...selectedObjectIds, ...ids])] : ids
+                      )
+                    }
+                    exportMode={snapshotExportMode}
+                    onSvgElementChange={(el) => {
+                      elevationSvgElementRef.current = el;
+                    }}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             ) : (
               <ElevationEmptyState
                 hasRooms={project.floor.rooms.length > 0}
@@ -1601,81 +1604,83 @@ export function App() {
             />
           ) : null}
           {viewMode === "3d" ? (
-            <Suspense fallback={<div className="skeleton-panel" />}>
-              <ThreeDView
-                project={project}
-                artworksById={artworksById}
-                getBlob={getAssetBlob}
-                selectedObjectIds={selectedObjectIds}
-                selectedArtworkId={selectedArtworkId}
-                selectedRoomId={selectedRoomId}
-                selectedWallId={pickedWallId}
-                onSelectWall={selectWall}
-                onSelectObject={selectObject}
-                onClearSelection={clearObjectSelection}
-                draggingArtworkId={draggingArtworkId}
-                onPlaceArtwork={(artworkId, wallId, xMm, yMm, seatOnShelfId) =>
-                  void placeArtwork(artworkId, wallId, xMm, yMm, allowOverlappingPlacement, { seatOnShelfId })
-                }
-                onPlaceArtworkOnFloor={(artworkId, xMm, yMm) =>
-                  void placeArtworkOnFloor(artworkId, xMm, yMm)
-                }
-                // One release, one undo entry. A wall move needs BOTH axes and
-                // possibly a new wall, which only moveWallObjectPlacement does;
-                // a floor move is the same commitPlanMove the plan drag uses,
-                // so the two surfaces commit through one path.
-                onCommitObjectMove={(objectId, move) => {
-                  if (move.anchor === "wall") {
-                    // A shelf arrives with its riders: slab and works commit as
-                    // ONE batch, so one undo entry puts the assembly back
-                    // together and no work is ever left hanging where the slab
-                    // used to be.
+            <ErrorBoundary name="3D preview" fallback={<ViewErrorFallback viewName="3D preview" />}>
+              <Suspense fallback={<div className="skeleton-panel" />}>
+                <ThreeDView
+                  project={project}
+                  artworksById={artworksById}
+                  getBlob={getAssetBlob}
+                  selectedObjectIds={selectedObjectIds}
+                  selectedArtworkId={selectedArtworkId}
+                  selectedRoomId={selectedRoomId}
+                  selectedWallId={pickedWallId}
+                  onSelectWall={selectWall}
+                  onSelectObject={selectObject}
+                  onClearSelection={clearObjectSelection}
+                  draggingArtworkId={draggingArtworkId}
+                  onPlaceArtwork={(artworkId, wallId, xMm, yMm, seatOnShelfId) =>
+                    void placeArtwork(artworkId, wallId, xMm, yMm, allowOverlappingPlacement, { seatOnShelfId })
+                  }
+                  onPlaceArtworkOnFloor={(artworkId, xMm, yMm) =>
+                    void placeArtworkOnFloor(artworkId, xMm, yMm)
+                  }
+                  // One release, one undo entry. A wall move needs BOTH axes and
+                  // possibly a new wall, which only moveWallObjectPlacement does;
+                  // a floor move is the same commitPlanMove the plan drag uses,
+                  // so the two surfaces commit through one path.
+                  onCommitObjectMove={(objectId, move) => {
+                    if (move.anchor === "wall") {
+                      // A shelf arrives with its riders: slab and works commit as
+                      // ONE batch, so one undo entry puts the assembly back
+                      // together and no work is ever left hanging where the slab
+                      // used to be.
+                      if (move.riders?.length) {
+                        void moveWallObjectsGroup(
+                          [
+                            { id: objectId, wallId: move.wallId, xMm: move.xMm, yMm: move.yMm },
+                            ...move.riders.map((rider) => ({ ...rider, wallId: move.wallId }))
+                          ],
+                          allowOverlappingPlacement
+                        );
+                        return;
+                      }
+                      void moveWallObjectPlacement(
+                        objectId,
+                        move.wallId,
+                        move.xMm,
+                        move.yMm,
+                        allowOverlappingPlacement
+                      );
+                      return;
+                    }
+                    // A support arrives with its riders: the pedestal and the
+                    // works standing on it commit as ONE batch (floor-supports
+                    // spec §4's rigid-assembly rule), mirroring the wall
+                    // shelf's group commit above. movePlanObjectsGroup also
+                    // carries any rider NOT in the batch by the support's own
+                    // delta, but the 3D drag always lists them explicitly.
                     if (move.riders?.length) {
-                      void moveWallObjectsGroup(
+                      void movePlanObjectsGroup(
                         [
-                          { id: objectId, wallId: move.wallId, xMm: move.xMm, yMm: move.yMm },
-                          ...move.riders.map((rider) => ({ ...rider, wallId: move.wallId }))
+                          { id: objectId, xMm: move.xMm, yMm: move.yMm },
+                          ...move.riders.map((rider) => ({ id: rider.id, xMm: rider.xMm, yMm: rider.yMm }))
                         ],
                         allowOverlappingPlacement
                       );
                       return;
                     }
-                    void moveWallObjectPlacement(
+                    void commitPlanMove(
                       objectId,
-                      move.wallId,
-                      move.xMm,
-                      move.yMm,
-                      allowOverlappingPlacement
+                      { anchor: "floor", xMm: move.xMm, yMm: move.yMm },
+                      allowOverlappingPlacement,
+                      move.bypassSeating
                     );
-                    return;
-                  }
-                  // A support arrives with its riders: the pedestal and the
-                  // works standing on it commit as ONE batch (floor-supports
-                  // spec §4's rigid-assembly rule), mirroring the wall
-                  // shelf's group commit above. movePlanObjectsGroup also
-                  // carries any rider NOT in the batch by the support's own
-                  // delta, but the 3D drag always lists them explicitly.
-                  if (move.riders?.length) {
-                    void movePlanObjectsGroup(
-                      [
-                        { id: objectId, xMm: move.xMm, yMm: move.yMm },
-                        ...move.riders.map((rider) => ({ id: rider.id, xMm: rider.xMm, yMm: rider.yMm }))
-                      ],
-                      allowOverlappingPlacement
-                    );
-                    return;
-                  }
-                  void commitPlanMove(
-                    objectId,
-                    { anchor: "floor", xMm: move.xMm, yMm: move.yMm },
-                    allowOverlappingPlacement,
-                    move.bypassSeating
-                  );
-                }}
-                actionsRef={threeDActionsRef}
-                initialPose={pendingViewPose ?? undefined}
-              />
-            </Suspense>
+                  }}
+                  actionsRef={threeDActionsRef}
+                  initialPose={pendingViewPose ?? undefined}
+                />
+              </Suspense>
+            </ErrorBoundary>
           ) : null}
           </>
           )}
