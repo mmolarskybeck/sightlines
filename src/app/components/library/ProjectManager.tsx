@@ -1,4 +1,4 @@
-import { type ReactElement, useEffect, useState } from "react";
+import { type ComponentProps, type ReactElement, useEffect, useState } from "react";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
 import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
@@ -23,9 +23,20 @@ import type {
 import type { CloudProjectsStatus } from "../../store/cloudProjectsSlice";
 import { pluralize } from "../shared/pluralize";
 import { Button } from "../ui/button";
+import { DeferredDialog, deferredModule } from "../shared/DeferredDialog";
+import type { CloudStorageDialog } from "./CloudStorageDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+
+// Its own chunk, fetched when "Manage storage" is first used (warmed on
+// hover/focus of that button), not with the project manager.
+const cloudStorageDialogModule = deferredModule<ComponentProps<typeof CloudStorageDialog>>(() =>
+  import("./CloudStorageDialog").then((module) => module.CloudStorageDialog)
+);
+const preloadCloudStorageDialog = () => {
+  cloudStorageDialogModule.preload().catch(() => {});
+};
 
 // The project switcher's list role, upgraded from a caret dropdown into a
 // modal: same open/rename/delete verbs as before, plus per-project counts and
@@ -89,6 +100,7 @@ export function ProjectManager({
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [storageOpen, setStorageOpen] = useState(false);
 
   // Disconnected users see nothing new here — Settings owns connecting. A grant
   // that needs reauthorization still shows the section, because that state has
@@ -435,11 +447,24 @@ export function ProjectManager({
             openingRowKey={cloudProjectOpening}
             providerStatus={cloudBackupProviderStatus}
             status={cloudProjectsStatus}
+            onManageStorage={() => setStorageOpen(true)}
             onOpenRow={handleOpenCloudRow}
             onReconnect={onReconnectCloudBackup}
             onRetry={onRefreshCloudProjects}
           />
         ) : null}
+
+        <DeferredDialog
+          className="cloud-storage-dialog"
+          module={cloudStorageDialogModule}
+          open={storageOpen}
+          title="Dropbox storage"
+          onOpenChange={setStorageOpen}
+          props={{
+            localProjects:
+              summaries?.map((summary) => ({ id: summary.id, title: summary.title })) ?? null
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -461,6 +486,7 @@ function CloudProjectsSection({
   openingRowKey,
   providerStatus,
   status,
+  onManageStorage,
   onOpenRow,
   onReconnect,
   onRetry
@@ -472,6 +498,7 @@ function CloudProjectsSection({
   openingRowKey: string | null;
   providerStatus: CloudBackupProviderStatus;
   status: CloudProjectsStatus;
+  onManageStorage: () => void;
   onOpenRow: (row: CloudProjectRow) => Promise<void>;
   onReconnect: () => Promise<void>;
   onRetry: () => Promise<void>;
@@ -493,7 +520,21 @@ function CloudProjectsSection({
           second row is the scroll region, so a third child would take it and
           the heading would scroll away with the rows. */}
       <div className="project-manager-cloud-header">
-        <h3 className="project-manager-cloud-heading">{section.heading}</h3>
+        <div className="project-manager-cloud-heading-row">
+          <h3 className="project-manager-cloud-heading">{section.heading}</h3>
+          {providerStatus === "connected" ? (
+            <Button
+              className="project-manager-cloud-inline-action"
+              size="sm"
+              variant="ghost"
+              onClick={onManageStorage}
+              onFocus={preloadCloudStorageDialog}
+              onPointerEnter={preloadCloudStorageDialog}
+            >
+              Manage storage
+            </Button>
+          ) : null}
+        </div>
         {/* Above the rows, not inside them: what failed is the section's
             knowledge of syncing, and every row below is affected by it. */}
         {headsUnavailable ? (
