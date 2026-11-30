@@ -213,6 +213,8 @@ Decisions of record, invariants, and traps distilled from the 2026-07-09 → 202
 - **2026-11-09** The checked set is workspace state, never the canvas selection: it mixes placed and unplaced works, is App-owned (one for the checklist, shared by pane and editor so it survives Expand/Back; one for the Library), resets on project switch, and is pruned in storage (not just hidden) when membership changes. "Select on canvas" is the only bridge to the canvas selection: one wall → that wall's elevation, anything else → plan.
 
 - **2026-11-09** A button gated on a value that a `LengthField` commits on blur must not be disabled while that field is mid-edit: the blur lands at mousedown, and a button still disabled then swallows the click (it took a second press). Enable from `onEditStart` and re-check validity inside the handler — done for the bulk mat & frame Apply and New work's Add. When a spec drives that gesture, settle the first-use privacy notice and any collapsible-open animation first; both move or cover the target for reasons unrelated to the blur.
+- **2026-11-30** USER DECISION: shape grammar. Workspace panes stay square and flat; overlays (dialogs, wizards, menus, popovers) get 12px corners and a soft drop shadow for depth. Pills are avoided as much as possible and used only where the shape itself is the affordance (switch tracks/thumbs, the sliding underline caps); never by default for tags, badges, buttons, or filters. Rules live in `DESIGN.md` "Shape And Elevation".
+
 ## Working method (verification and review)
 
 - **2026-08-06** Review needs three independent forms of evidence — automated tests, a real browser boot and interaction, and byte/file-type/textual-diff checks. Any one can be green while the shipped result is broken.
