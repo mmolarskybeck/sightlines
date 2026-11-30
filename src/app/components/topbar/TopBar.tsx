@@ -48,6 +48,7 @@ import {
 import { CloudStatusPopover } from "./CloudStatusPopover";
 import { ProjectTitleInput } from "./ProjectTitleInput";
 import { useCloudActions } from "./useCloudActions";
+import { preloadExportDialogs } from "../deferredAppDialogs";
 
 type TopBarProps = {
   project: Project;
@@ -356,8 +357,14 @@ export function TopBar({
             modal menu's body pointer-events lock can be captured as the
             dialog's "restore" value while the menu's exit animation overlaps
             the dialog mount — cancelling the dialog then re-applies
-            pointer-events:none to body and freezes the app. */}
-        <DropdownMenu modal={false}>
+            pointer-events:none to body and freezes the app. Opening the
+            menu warms both export dialogs' code. */}
+        <DropdownMenu
+          modal={false}
+          onOpenChange={(open) => {
+            if (open) preloadExportDialogs();
+          }}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>

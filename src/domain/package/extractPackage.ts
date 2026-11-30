@@ -1,4 +1,4 @@
-import { unzip, type UnzipFileInfo, type Unzipped } from "fflate";
+import type { UnzipFileInfo, Unzipped } from "fflate";
 import { MAX_IMPORT_JSON_LENGTH } from "../schema/projectSchema";
 import { MANIFEST_PATH } from "./buildPackage";
 
@@ -79,10 +79,12 @@ export function validatePackageInventory(entries: PackageEntryInfo[]): void {
   }
 }
 
-function unzipWithFilter(
+// fflate loads on first use (see zipPackage.ts).
+async function unzipWithFilter(
   bytes: Uint8Array,
   filter: (info: UnzipFileInfo) => boolean
 ): Promise<Unzipped> {
+  const { unzip } = await import("fflate");
   return new Promise((resolve, reject) => {
     unzip(bytes, { filter }, (error, data) => {
       if (error) reject(new Error("the file is not a readable zip archive."));

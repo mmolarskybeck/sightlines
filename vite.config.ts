@@ -97,6 +97,12 @@ export default defineConfig({
           if (/node_modules\/xlsx\//.test(id)) {
             return "xlsx";
           }
+          // fflate (package/backup zip) is only reached through the dynamic
+          // imports in zipPackage/extractPackage. three-stdlib also imports
+          // it, which is fine: three is lazy too.
+          if (/node_modules\/fflate\//.test(id)) {
+            return "fflate";
+          }
           return "vendor";
         }
       }

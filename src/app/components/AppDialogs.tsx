@@ -25,23 +25,14 @@ import { wallNamesReplacedByNorth } from "../../domain/geometry/createRoom";
 import { summarizeRoomContents } from "../roomDeletion";
 import { buildOpenWallRequest } from "../wallOpening";
 import { useAppStore, type ArtworkImportDestination } from "../store";
+import { DeferredDialog } from "./shared/DeferredDialog";
+import {
+  exportChecklistDialogModule,
+  exportPdfDialogModule,
+  importWizardModule,
+  settingsDialogModule
+} from "./deferredAppDialogs";
 
-const ImportWizard = lazy(() => import("./imports/ImportWizard"));
-const SettingsDialog = lazy(() =>
-  import("./dialogs/SettingsDialog").then((module) => ({ default: module.SettingsDialog }))
-);
-const ExportPdfDialog = lazy(() =>
-  import("./dialogs/ExportPdfDialog").then((module) => ({
-    default: module.ExportPdfDialog
-  }))
-);
-// Lazy for the same reason the PDF dialog is: nothing here is needed until the
-// Export menu is used, and the export it launches dynamically imports SheetJS.
-const ExportChecklistDialog = lazy(() =>
-  import("./dialogs/ExportChecklistDialog").then((module) => ({
-    default: module.ExportChecklistDialog
-  }))
-);
 // Lazy so the three.js it pulls in (via SnapshotStage) stays out of the initial
 // bundle, like ThreeDView. Mounted only while a thumbnail consumer is visible or
 // thumbnail work is pending (Export dialog, or a just-saved view's seed render);
@@ -127,41 +118,45 @@ export function AppDialogs({
         open={dialogs.isOpen("help")}
         onOpenChange={dialogs.setOpen("help")}
       />
-      <Suspense fallback={null}>
-        <ConnectedImportWizard
-          open={dialogs.isOpen("importWizard")}
-          destination={importDestination}
-          onOpenChange={dialogs.setOpen("importWizard")}
-        />
-        <SettingsDialog
-          open={dialogs.isOpen("settings")}
-          onOpenChange={dialogs.setOpen("settings")}
-          storageState={storagePersistence}
-          onRetryStorage={retryStoragePersistence}
-          cloudBackupConfigured={cloudBackupConfigured}
-          resetPreferences={resetPreferences}
-          onExport={() => void handleExportPackage("display")}
-          onImport={() => fileInputRef.current?.click()}
-          onOpenHelp={() => {
+      {/* Fetched on first open, not at boot (deferredAppDialogs.ts). */}
+      <ConnectedImportWizard
+        open={dialogs.isOpen("importWizard")}
+        destination={importDestination}
+        onOpenChange={dialogs.setOpen("importWizard")}
+      />
+      <DeferredDialog
+        className="settings-dialog"
+        module={settingsDialogModule}
+        open={dialogs.isOpen("settings")}
+        title="Settings"
+        onOpenChange={dialogs.setOpen("settings")}
+        props={{
+          storageState: storagePersistence,
+          onRetryStorage: retryStoragePersistence,
+          cloudBackupConfigured,
+          resetPreferences,
+          onExport: () => void handleExportPackage("display"),
+          onImport: () => fileInputRef.current?.click(),
+          onOpenHelp: () => {
             dialogs.close("settings");
             dialogs.open("help");
-          }}
-        />
-        <ConnectedExportPdfDialog
-          open={dialogs.isOpen("exportPdf")}
-          onOpenChange={handleExportPdfOpenChange}
-          onExport={(settings) => void handleExportPdf(settings)}
-          thumbnailUrls={savedViewThumbnailUrls}
-          exportState={pdfExportProgress}
-          onCancelExport={handleCancelExportPdf}
-        />
-        <ConnectedExportChecklistDialog
-          open={dialogs.isOpen("exportChecklist")}
-          onOpenChange={dialogs.setOpen("exportChecklist")}
-          onExport={(request) => void handleExportChecklist(request)}
-          busy={isExportingChecklist}
-        />
-      </Suspense>
+          }
+        }}
+      />
+      <ConnectedExportPdfDialog
+        open={dialogs.isOpen("exportPdf")}
+        onOpenChange={handleExportPdfOpenChange}
+        onExport={(settings) => void handleExportPdf(settings)}
+        thumbnailUrls={savedViewThumbnailUrls}
+        exportState={pdfExportProgress}
+        onCancelExport={handleCancelExportPdf}
+      />
+      <ConnectedExportChecklistDialog
+        open={dialogs.isOpen("exportChecklist")}
+        onOpenChange={dialogs.setOpen("exportChecklist")}
+        onExport={(request) => void handleExportChecklist(request)}
+        busy={isExportingChecklist}
+      />
       {dialogs.isOpen("exportPdf") ||
       savedViewsPaneVisible ||
       pdfExportProgress ||
@@ -231,14 +226,19 @@ function ConnectedImportWizard({
   const addArtworksFromFiles = useAppStore((state) => state.addArtworksFromFiles);
   if (!projectUnit) return null;
   return (
-    <ImportWizard
-      intakeState={intakeState}
+    <DeferredDialog
+      className="import-dialog"
+      module={importWizardModule}
       open={open}
-      projectUnit={projectUnit}
-      destination={destination}
-      onImportDrafts={(drafts) => importArtworkDrafts(drafts, { destination })}
-      onImportImages={(files) => addArtworksFromFiles(files, { destination })}
+      title={destination === "library" ? "Import to Artwork Library" : "Import to checklist"}
       onOpenChange={onOpenChange}
+      props={{
+        intakeState,
+        projectUnit,
+        destination,
+        onImportDrafts: (drafts) => importArtworkDrafts(drafts, { destination }),
+        onImportImages: (files) => addArtworksFromFiles(files, { destination })
+      }}
     />
   );
 }
@@ -262,16 +262,21 @@ function ConnectedExportPdfDialog({
   const artworksById = useArtworksById();
   if (!project) return null;
   return (
-    <ExportPdfDialog
+    <DeferredDialog
+      className="export-pdf-dialog"
+      module={exportPdfDialogModule}
       open={open}
-      project={project}
+      title="Export PDF"
       onOpenChange={onOpenChange}
-      onExport={onExport}
-      onPersistenceError={(message) => toast.error(message)}
-      thumbnailUrls={thumbnailUrls}
-      artworksById={artworksById}
-      exportState={exportState}
-      onCancelExport={onCancelExport}
+      props={{
+        project,
+        onExport,
+        onPersistenceError: (message) => toast.error(message),
+        thumbnailUrls,
+        artworksById,
+        exportState,
+        onCancelExport
+      }}
     />
   );
 }
@@ -308,13 +313,18 @@ function ConnectedExportChecklistDialog({
   }, [checklistArtworkIds, wallObjects, floorObjects]);
   if (!project) return null;
   return (
-    <ExportChecklistDialog
+    <DeferredDialog
+      className="export-checklist-dialog"
+      module={exportChecklistDialogModule}
       open={open}
-      checklistCount={project.checklistArtworkIds.length}
-      placedCount={placedChecklistCount}
+      title="Export checklist"
       onOpenChange={onOpenChange}
-      onExport={onExport}
-      busy={busy}
+      props={{
+        checklistCount: project.checklistArtworkIds.length,
+        placedCount: placedChecklistCount,
+        onExport,
+        busy
+      }}
     />
   );
 }

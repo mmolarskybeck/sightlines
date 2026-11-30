@@ -187,6 +187,8 @@ Decisions of record, invariants, and traps distilled from the 2026-07-09 → 202
 - **2026-11-17** Code-split dialogs go through `DeferredDialog` (`components/shared/DeferredDialog.tsx`), never bare `lazy()` rendered closed — React starts a lazy chunk's fetch on first render, open or not. No in-place "Try again" after a failed chunk: Chromium caches a failed dynamic `import()` per URL and never refetches it, so reloading the page is the only recovery that works.
 - **2026-11-17** `manualChunks` sends every node_modules package it does not name to the eager `vendor` chunk, including transitive dependencies of lazy-only stacks (pako sat there ~46 kB until moved to `pdf`). When adding a lazy-only dependency, name its transitive deps too and check the vendor chunk.
 - **2026-11-17** Phosphor icons render only regular, bold and fill: `src/bundling/phosphorWeights.ts` removes the other weights from production builds (dev keeps them, since esbuild pre-bundling skips the transform). A new weight goes into `PHOSPHOR_WEIGHTS_KEPT` first, or `phosphorWeights.test.ts` fails, because a stripped weight renders an empty `<svg>`. `weight` props must resolve statically (string literals, or ternaries of them; the test reads the TypeScript AST) and `IconContext` is not used.
+- **2026-11-30** Focus return lives in `ui/dialog.tsx`'s `DialogContent` (recorded in `onOpenAutoFocus`, before FocusScope moves focus), because no dialog uses a `DialogTrigger`; a consumer that preventDefaults `onCloseAutoFocus` opts out.
+- **2026-11-30** Error boundaries offer "Reload page", never an in-place retry: Chromium caches a failed dynamic `import()` per URL. Fallback copy must not claim more than storage guarantees ("picks up from the last save").
 
 ## UI and design
 

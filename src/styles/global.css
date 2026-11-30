@@ -10244,3 +10244,13 @@ button.import-conflict-headtext:hover .import-conflict-caret { color: var(--ink)
 .bulk-edit-dialog,
 .new-artwork-dialog { width: min(28rem, calc(100vw - 2rem)); }
 .bulk-edit-fields { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-14) var(--space-24) var(--space-20); }
+
+/* Root error boundary fallback: the whole window, centred like the canvas
+   empty states (ErrorBoundary.tsx). */
+.app-error-fallback {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: var(--space-24);
+  background: var(--bg);
+}
