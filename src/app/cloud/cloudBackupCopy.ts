@@ -42,14 +42,8 @@ export type SaveState = "idle" | "saving" | "saved" | "error";
 
 // idle/saving/saved/error mirror the local save states; "attention" is a cloud
 // problem the user can act on (caution amber, NOT destructive — local data is
-// safe); "backing-up" reuses the saving pulse while an upload is in flight.
-export type StatusBadgeTone =
-  | "idle"
-  | "saving"
-  | "saved"
-  | "error"
-  | "attention"
-  | "backing-up";
+// safe).
+export type StatusBadgeTone = "idle" | "saving" | "saved" | "error" | "attention";
 
 // Whether (and how) to decorate the badge with a trailing cloud glyph.
 export type StatusBadgeCloud = "none" | "ok" | "attention";
@@ -78,11 +72,11 @@ export function getStatusBadgeDisplay(input: {
   configured: boolean;
   providerStatus: CloudBackupProviderStatus;
   uploadStatus: CloudBackupUploadStatus;
-  pending: boolean;
-  lastCloudBackupAt: string | null;
+  // Sync for the OPEN project. Dropbox only holds a project once sync is on, so
+  // sync — not the backup upload — decides whether the badge earns its glyph.
+  syncLinked: boolean;
+  syncStatus: ProjectSyncStatus;
 }): { tone: StatusBadgeTone; label: string; cloud: StatusBadgeCloud } {
-  const connected = input.configured && input.providerStatus === "connected";
-
   // 1. Local save failure always wins — data safety on this device outranks any
   //    cloud concern.
   if (input.saveState === "error") {
@@ -90,12 +84,25 @@ export function getStatusBadgeDisplay(input: {
   }
 
   // 2. Cloud needs attention (only when configured). Amber, not red: the local
-  //    copy is fine; the backup is what's stuck.
+  //    copy is fine; what's stuck is the copy in Dropbox. A stuck sync is the
+  //    one a curator most needs to see without opening anything — the next
+  //    device would otherwise open a stale project.
   if (input.configured && input.providerStatus === "reauthorization-required") {
     return { tone: "attention", label: "Reconnect Dropbox", cloud: "attention" };
   }
-  if (input.configured && input.uploadStatus === "error") {
-    return { tone: "attention", label: "Backup issue", cloud: "attention" };
+  // Not gated on syncLinked, matching the popover row: a failed or conflicted
+  // ENABLE leaves no metadata yet, and the curator may already have closed the
+  // popover. (A stale upload error below stays gated — sync is off.)
+  if (
+    input.configured &&
+    (input.syncStatus === "error" ||
+      input.syncStatus === "conflict" ||
+      input.syncStatus === "needs-review")
+  ) {
+    return { tone: "attention", label: "Sync issue", cloud: "attention" };
+  }
+  if (input.configured && input.syncLinked && input.uploadStatus === "error") {
+    return { tone: "attention", label: "Dropbox issue", cloud: "attention" };
   }
 
   // 3. A local save in progress.
@@ -103,19 +110,14 @@ export function getStatusBadgeDisplay(input: {
     return { tone: "saving", label: "Saving", cloud: "none" };
   }
 
-  // 4. An upload in progress (reuses the saving pulse).
-  if (input.configured && input.uploadStatus === "uploading") {
-    return { tone: "backing-up", label: "Backing up…", cloud: "none" };
-  }
-
-  // 5. Settled + connected + previously backed up: today's label plus a quiet
-  //    cloud check. Pending and never-backed-up projects must not look fully
-  //    backed up even though automatic backup is enabled.
-  if (connected && !input.pending && input.lastCloudBackupAt) {
+  // 4. Settled + connected + synced: today's label plus a quiet cloud check.
+  //    Pending changes and a project never checked must not look synced.
+  const connected = input.configured && input.providerStatus === "connected";
+  if (connected && input.syncLinked && input.syncStatus === "synced") {
     return { tone: input.saveState, label: saveStateLabel(input.saveState), cloud: "ok" };
   }
 
-  // 6. Not configured or not connected: exactly today's behavior, no glyph.
+  // 5. Everything else: the local save state alone, no glyph.
   return { tone: input.saveState, label: saveStateLabel(input.saveState), cloud: "none" };
 }
 
@@ -131,7 +133,7 @@ export function getStatusBadgeDisplay(input: {
 // automatically on this device" is true, however healthy the Dropbox side looks.
 export function getStatusBadgeTooltip(
   display: { tone: StatusBadgeTone; cloud: StatusBadgeCloud },
-  cloudConnected: boolean
+  cloud: { connected: boolean; syncLinked: boolean }
 ): string {
   if (display.tone === "error") {
     return "Your project could not be saved on this device. Open for details.";
@@ -143,10 +145,13 @@ export function getStatusBadgeTooltip(
     return "Not saved on this device yet. Open for details.";
   }
   if (display.cloud === "ok") {
-    return "Saved automatically on this device and backed up to Dropbox. Open for details.";
+    return "Saved automatically on this device and synced to Dropbox. Open for details.";
   }
-  if (cloudConnected) {
-    return "Saved automatically on this device. Automatic Dropbox backup is on. Open for details.";
+  if (cloud.connected && cloud.syncLinked) {
+    return "Saved automatically on this device. Sync is on for this project. Open for details.";
+  }
+  if (cloud.connected) {
+    return "Saved automatically on this device. Sync is off, so this project is only on this device. Open for details.";
   }
   return "Saved automatically on this device. Open for details.";
 }
@@ -154,11 +159,10 @@ export function getStatusBadgeTooltip(
 // ---------------------------------------------------------------------------
 // Save-status popover: ONE Dropbox row (icon + text + one inline action).
 //
-// Backup and sync stay separate machinery — one keeps timestamped history, the
-// other keeps a single canonical copy in step — but they are not two promises
-// to the curator. The promise is "this project is in Dropbox, and it's on your
-// other devices"; the automatic safety copies are a detail that row mentions,
-// never a second status to reconcile. Two rows made the user diff them.
+// One promise, one switch: a project is in Dropbox only when sync is on for it
+// (USER DECISION 2026-12-01). The timestamped /backups copies a synced project
+// also gets are part of that promise, never a second status to reconcile —
+// the row only mentions them when one fails.
 //
 // The row is worst-state-first: whatever most needs a decision wins, and the
 // single action is that state's one next step.
@@ -171,18 +175,21 @@ export type CloudBackupCloudIcon =
   | "cloud-warning"
   | "cloud-spinner";
 
-// One union across both features, because one row dispatches it: the first four
-// are provider/backup gestures, the last three are sync gestures.
+// One union across both features, because one row dispatches it. "connect-sync"
+// is the first-run gesture: connect Dropbox, then turn sync on for the project
+// that asked, in one go (hooks/useDropboxSyncOnOpen.ts finishes it after the
+// sign-in redirect).
 export type DropboxRowAction =
   | "setup"
   | "reconnect"
+  | "connect-sync"
   | "backup-retry"
-  | "backup-now"
   | "enable"
   | "sync-now"
   | "review";
 
 export type DropboxRowState = {
+  title: string;
   text: string;
   // caution is amber attention, never destructive red — the copy on this
   // device is safe in every one of these states.
@@ -195,14 +202,20 @@ export type DropboxRowState = {
 
 const SYNC_ROW_FALLBACK_ERROR = "Sync stopped. Try again.";
 
+// The row's heading names the feature and, when it is off, says so — a bare
+// "Dropbox" heading over "Only on this device" read as if Dropbox itself were
+// on this device. The sync-off caption says what the switch adds and how the
+// other device gets the project (Sightlines there + the same account).
+export const SYNC_TITLE = "Dropbox sync";
+export const SYNC_OFF_TITLE = "Dropbox sync off";
+export const SYNC_OFF_TEXT =
+  "Turn on sync to keep this project stored in Dropbox. To open it on another device, connect the same Dropbox account in Sightlines there.";
+
 export function getDropboxRowState(input: {
   backup: {
     configured: boolean;
     status: CloudBackupProviderStatus;
     uploadStatus: CloudBackupUploadStatus;
-    lastCloudBackupAt: string | null;
-    pending: boolean;
-    now?: number;
   };
   // `linked` is sync metadata on THIS device. It does not gate the attention
   // states below it: enabling sync can find a head another device created
@@ -217,7 +230,8 @@ export function getDropboxRowState(input: {
 
   if (!backup.configured) {
     return {
-      text: "Not connected. Connect to keep this project safe and open it on your other devices.",
+      title: SYNC_OFF_TITLE,
+      text: SYNC_OFF_TEXT,
       tone: "muted",
       icon: "cloud",
       action: "setup",
@@ -230,6 +244,7 @@ export function getDropboxRowState(input: {
   // reconnecting is the only gesture that can fix either.
   if (backup.status === "reauthorization-required") {
     return {
+      title: SYNC_TITLE,
       text: "Paused. Reconnect Dropbox.",
       tone: "caution",
       icon: "cloud-warning",
@@ -243,19 +258,21 @@ export function getDropboxRowState(input: {
   // row — it has to carry the pitch, not just the standing.
   if (backup.status === "disconnected") {
     return {
-      text: "Off. Turn on to keep this project safe and open it on your other devices.",
+      title: SYNC_OFF_TITLE,
+      text: SYNC_OFF_TEXT,
       tone: "muted",
       icon: "cloud",
-      action: "setup",
-      actionLabel: "Turn on",
+      action: "connect-sync",
+      actionLabel: "Turn on sync",
       actionDisabled: false
     };
   }
 
   // Sync attention states ahead of backup trouble: these are decisions only the
-  // curator can make, while a failed safety copy is a retry.
+  // curator can make, while a failed recovery copy is a retry.
   if (sync.status === "error") {
     return {
+      title: SYNC_TITLE,
       text: sync.error ?? SYNC_ROW_FALLBACK_ERROR,
       tone: "caution",
       icon: "cloud-warning",
@@ -272,6 +289,7 @@ export function getDropboxRowState(input: {
   }
   if (sync.status === "conflict") {
     return {
+      title: SYNC_TITLE,
       text: "This project changed in two places.",
       tone: "caution",
       icon: "cloud-warning",
@@ -282,6 +300,7 @@ export function getDropboxRowState(input: {
   }
   if (sync.status === "needs-review") {
     return {
+      title: SYNC_TITLE,
       text: "Needs review.",
       tone: "caution",
       icon: "cloud-warning",
@@ -302,6 +321,7 @@ export function getDropboxRowState(input: {
   // gesture finishing), so this state is the honest reading of that window.
   if (!sync.linked && syncInFlight) {
     return {
+      title: SYNC_TITLE,
       text: "Turning on… Sending this project to Dropbox…",
       tone: "info",
       icon: "cloud-spinner",
@@ -311,9 +331,10 @@ export function getDropboxRowState(input: {
     };
   }
 
-  if (backup.uploadStatus === "error") {
+  if (sync.linked && backup.uploadStatus === "error") {
     return {
-      text: "Last safety copy didn't finish.",
+      title: SYNC_TITLE,
+      text: "Couldn't save a recovery copy to Dropbox.",
       tone: "caution",
       icon: "cloud-warning",
       action: "backup-retry",
@@ -326,6 +347,7 @@ export function getDropboxRowState(input: {
   // loop's business, not the curator's.
   if (sync.linked && syncInFlight) {
     return {
+      title: SYNC_TITLE,
       text: "Syncing…",
       tone: "info",
       icon: "cloud-spinner",
@@ -334,20 +356,10 @@ export function getDropboxRowState(input: {
       actionDisabled: true
     };
   }
-  if (backup.uploadStatus === "uploading") {
-    return {
-      text: "Backing up changes…",
-      tone: "info",
-      icon: "cloud-spinner",
-      action: "backup-now",
-      actionLabel: "Back up now",
-      actionDisabled: true
-    };
-  }
-
   if (sync.linked) {
     if (sync.status === "pending") {
       return {
+      title: SYNC_TITLE,
         text: "Changes waiting to sync.",
         tone: "muted",
         icon: "cloud",
@@ -358,6 +370,7 @@ export function getDropboxRowState(input: {
     }
     if (sync.status === "synced") {
       return {
+      title: SYNC_TITLE,
         text: "Up to date on your other devices.",
         tone: "muted",
         icon: "cloud-check",
@@ -370,6 +383,7 @@ export function getDropboxRowState(input: {
     // the state machine yet (the moment after a project opens). Say the durable
     // fact and offer the check rather than claiming a standing never read.
     return {
+      title: SYNC_TITLE,
       text: "Sync is on for this project.",
       tone: "muted",
       icon: "cloud",
@@ -379,114 +393,16 @@ export function getDropboxRowState(input: {
     };
   }
 
-  // Not linked, nothing wrong: the backup side is working and the offer is the
-  // thing this project does NOT have yet. Pending outranks the timestamp for
-  // the same reason it always did — a last-backup time must never imply the
-  // newest work is already in Dropbox.
-  if (backup.pending) {
-    return {
-      text: "Changes waiting to back up. Not on your other devices yet.",
-      tone: "muted",
-      icon: "cloud",
-      action: "enable",
-      actionLabel: "Use on other devices",
-      actionDisabled: false
-    };
-  }
-  if (backup.lastCloudBackupAt) {
-    return {
-      text: `Backed up ${formatBackupRelativeTime(
-        backup.lastCloudBackupAt,
-        backup.now
-      )}. Not on your other devices yet.`,
-      tone: "muted",
-      icon: "cloud-check",
-      action: "enable",
-      actionLabel: "Use on other devices",
-      actionDisabled: false
-    };
-  }
+  // Not linked, nothing wrong: nothing of this project is in Dropbox, and the
+  // one offer is the switch that changes that.
   return {
-    text: "Not on your other devices yet.",
+    title: SYNC_OFF_TITLE,
+    text: SYNC_OFF_TEXT,
     tone: "muted",
     icon: "cloud",
     action: "enable",
-    actionLabel: "Use on other devices",
+    actionLabel: "Turn on sync",
     actionDisabled: false
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Export menu: one top-level cloud item, shown only when configured.
-// ---------------------------------------------------------------------------
-
-export type CloudBackupMenuAction = "backup-now" | "reconnect" | "setup";
-
-export type CloudBackupMenuItem = {
-  label: string;
-  description: string;
-  action: CloudBackupMenuAction;
-  // True only while an upload is in flight — the item shows a spinner and
-  // disables (the component owns the actual disabled attribute + icon).
-  busy: boolean;
-};
-
-export function getCloudBackupMenuItem(input: {
-  status: CloudBackupProviderStatus;
-  uploadStatus: CloudBackupUploadStatus;
-  lastCloudBackupAt: string | null;
-  pending: boolean;
-  now?: number;
-}): CloudBackupMenuItem {
-  if (input.status === "reauthorization-required") {
-    return {
-      label: "Reconnect Dropbox",
-      description: "Backups are paused until you reconnect.",
-      action: "reconnect",
-      busy: false
-    };
-  }
-  if (input.status === "disconnected") {
-    return {
-      label: "Set up cloud backup…",
-      description: "Keep a copy in your Dropbox.",
-      action: "setup",
-      busy: false
-    };
-  }
-  // connected
-  if (input.uploadStatus === "uploading") {
-    return {
-      label: "Backing up…",
-      description: "Uploading to Dropbox",
-      action: "backup-now",
-      busy: true
-    };
-  }
-  if (input.pending) {
-    return {
-      label: "Back up to Dropbox",
-      description: "Changes waiting to back up",
-      action: "backup-now",
-      busy: false
-    };
-  }
-  if (input.lastCloudBackupAt) {
-    return {
-      label: "Back up to Dropbox",
-      description: `Last backed up ${formatBackupRelativeTime(
-        input.lastCloudBackupAt,
-        input.now
-      )}`,
-      action: "backup-now",
-      busy: false
-    };
-  }
-  return {
-    label: "Back up to Dropbox",
-    description: "Waiting for the first backup",
-    action: "backup-now",
-    busy: false
   };
 }
 

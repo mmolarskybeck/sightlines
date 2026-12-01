@@ -8,12 +8,14 @@ Dropbox backup is available as a technical pilot. It is an optional, user-contro
 off-device backup for `.sightlines` project packages, not hosted project storage and
 not real-time collaboration.
 
-When Dropbox is connected, Sightlines:
+When Dropbox is connected, Sightlines uploads nothing until the curator turns on sync
+for a project or shares a link (USER DECISION 2026-12-01). It:
 
 - authenticates with OAuth 2.0 + PKCE and requests App Folder access only;
-- builds a complete project package in the browser and uploads it directly to Dropbox;
+- for a project with sync on, keeps the synced copy in Dropbox and also builds a complete
+  project package in the browser and uploads it directly to `/backups`;
 - waits for edits to settle before backing up, rather than uploading every keystroke;
-- retains the five most recent backup copies for each project;
+- retains the five most recent backup copies for each synced project;
 - can create a user-initiated, view-only Dropbox link to a separate project snapshot;
 - shows connection, reauthorization, and last-successful-backup state in the save-status UI;
 - keeps a silent five-copy IndexedDB snapshot history as a separate recovery path for
@@ -21,7 +23,7 @@ When Dropbox is connected, Sightlines:
 
 The local snapshot history is not an off-device backup: it shares the browser origin
 and can disappear if the browser evicts site storage. Manual `.sightlines` export and
-Dropbox backup are the durable recovery paths. A backup is a complete versioned
+Dropbox sync (with its backups) are the durable recovery paths. A backup is a complete versioned
 package, so restoring or importing it follows the same untrusted-package validation
 and migration pipeline as a manually selected file.
 

@@ -59,4 +59,28 @@ export function writeCloudBackupMeta(
 export function deleteCloudBackupMeta(projectId: string): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(keyFor(projectId));
+  window.localStorage.removeItem(`${SYNC_ONLY_NOTICE_KEY_PREFIX}${projectId}`);
+}
+
+// Whether this device has told the curator, for this project, that automatic
+// Dropbox backups became part of sync (hooks/useDropboxSyncOnOpen.ts). One
+// flag per project, so the notice appears at most once each.
+export const SYNC_ONLY_NOTICE_KEY_PREFIX = "sightlines:syncOnlyNotice:";
+
+export function readSyncOnlyNoticeShown(projectId: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(`${SYNC_ONLY_NOTICE_KEY_PREFIX}${projectId}`) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markSyncOnlyNoticeShown(projectId: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(`${SYNC_ONLY_NOTICE_KEY_PREFIX}${projectId}`, "1");
+  } catch {
+    // Storage blocked: the notice may repeat on a later open, which is harmless.
+  }
 }

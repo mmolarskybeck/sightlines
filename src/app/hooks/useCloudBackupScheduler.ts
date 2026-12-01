@@ -1,4 +1,5 @@
-// Auto-backup scheduler. Watches the open project for changes and, once they
+// Auto-backup scheduler for SYNCED projects only: a project with sync off stays
+// on this device (USER DECISION 2026-12-01). Watches the open project for changes and, once they
 // settle and enough time has passed since the last upload, fires a single cloud
 // backup. Two gates keep a large display-tier package from re-uploading on
 // every edit: an idle SETTLE window after the last change, and a MIN interval
@@ -12,6 +13,7 @@ import {
   selectBackupFingerprint
 } from "../store/cloudBackupSlice";
 import { readCloudBackupMeta } from "../store/cloudBackupMeta";
+import { useSyncLinked } from "./useSyncLink";
 import { readMsEnv } from "./readMsEnv";
 
 // Idle settle after the last change before backing up (~3 min).
@@ -58,7 +60,10 @@ export function useCloudBackupScheduler(): void {
   const lastCloudBackupAt = useAppStore((state) => state.lastCloudBackupAt);
   const runCloudBackup = useAppStore((state) => state.runCloudBackup);
 
-  const connected = providerStatus === "connected";
+  // "connected" here means "allowed to back up": the account is linked AND the
+  // open project has sync on. Every gate below reads it.
+  const syncLinked = useSyncLinked();
+  const connected = providerStatus === "connected" && syncLinked;
 
   // Current backup fingerprint of the open project + its library.
   const currentFingerprint = useMemo(
@@ -85,11 +90,6 @@ export function useCloudBackupScheduler(): void {
   useEffect(() => {
     lastActivityAtRef.current = Date.now();
   }, [currentFingerprint]);
-
-  // Surface "changes waiting to back up" for the popover/status copy.
-  useEffect(() => {
-    useAppStore.setState({ cloudBackupPending: dirty });
-  }, [dirty]);
 
   // Keep the latest observed values in refs so the single interval reads fresh
   // state without re-subscribing on every render.

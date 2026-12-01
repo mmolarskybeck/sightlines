@@ -794,12 +794,6 @@ input:focus-visible {
   color: var(--caution);
 }
 
-/* An upload in flight reuses the saving pulse on a petrol dot. */
-.status-badge.backing-up .status-dot {
-  background: var(--primary);
-  animation: status-pulse 1.2s ease-in-out infinite;
-}
-
 /* The trailing cloud glyph: quiet, decorative, secondary to the dot + label. */
 .status-badge-cloud {
   flex: 0 0 auto;
@@ -2084,7 +2078,7 @@ p.deferred-dialog-state {
   margin: 0;
 }
 
-.cloud-storage-danger-confirm .cloud-storage-typed-confirm {
+.cloud-storage-typed-confirm {
   margin-top: var(--space-4);
 }
 

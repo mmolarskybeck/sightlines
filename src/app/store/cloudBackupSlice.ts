@@ -1,6 +1,9 @@
 // Cloud-backup store slice: connects the provider seam to the document, owns
 // the auto-backup upload, and mirrors provider status into observable state for
-// the UI. The scheduler (useCloudBackupScheduler) decides WHEN to call
+// the UI. Backups are part of sync: only a project linked to Dropbox sync gets
+// timestamped copies in /backups. A project with sync off never leaves this
+// device (USER DECISION 2026-12-01) — the guard lives inside the writers, not
+// only in the scheduler, so no future caller can upload an unsynced project. The scheduler (useCloudBackupScheduler) decides WHEN to call
 // runCloudBackup; this slice decides WHAT gets uploaded and how success is
 // recorded.
 //
@@ -37,9 +40,6 @@ export type CloudBackupSliceState = {
   cloudBackupStatus: CloudBackupUploadStatus;
   // ISO time of the current project's last successful upload, or null.
   lastCloudBackupAt: string | null;
-  // True while the project has changes not yet backed up and the scheduler is
-  // waiting to upload them.
-  cloudBackupPending: boolean;
   // Human-readable last upload error, or null.
   cloudBackupError: string | null;
 };
@@ -70,7 +70,6 @@ export const CLOUD_BACKUP_SLICE_INITIAL: CloudBackupSliceState = {
   cloudBackupAccountLabel: null,
   cloudBackupStatus: "idle",
   lastCloudBackupAt: null,
-  cloudBackupPending: false,
   cloudBackupError: null
 };
 
@@ -116,6 +115,14 @@ export function createCloudBackupSlice(
   // Fold the provider's link status + the open project's stored meta into
   // observable state. Called on boot, after connect/disconnect/upload, and by
   // the wiring when the project changes.
+  // Sync metadata naming this project is what makes it eligible for backup.
+  // Same rule as hooks/useSyncLink.ts (inlined: a slice must not import a hook
+  // module that imports the store).
+  function syncLinked(projectId: string): boolean {
+    const meta = get().syncMeta;
+    return meta !== null && meta.projectId === projectId;
+  }
+
   function refreshCloudBackupStatus(): void {
     const active = provider();
     if (!active) {
@@ -147,9 +154,13 @@ export function createCloudBackupSlice(
         cloudBackupProviderStatus: "disconnected",
         cloudBackupAccountLabel: null,
         cloudBackupStatus: "idle",
-        cloudBackupPending: false,
         cloudBackupError: null
       });
+      // Re-read the open project's link: with no account, its sync record no
+      // longer counts (the record stays, so reconnecting the same account picks
+      // sync back up). Without this, Settings and the popover kept showing a
+      // live link after a disconnect.
+      void get().refreshProjectSyncState();
     },
 
     async completeCloudBackupConnect() {
@@ -168,6 +179,7 @@ export function createCloudBackupSlice(
       const active = provider();
       const project = get().project;
       if (!active || !project) return;
+      if (!syncLinked(project.id)) return;
       if (active.getStatus() !== "connected") {
         // Surface a reauth link state if that's why we can't upload.
         refreshCloudBackupStatus();
@@ -219,8 +231,6 @@ export function createCloudBackupSlice(
           cloudBackupStatus: "idle",
           cloudBackupError: null,
           lastCloudBackupAt: timestampIso,
-          // Still dirty if an edit landed mid-upload.
-          cloudBackupPending: !stillSame,
           ...providerStatusPatch(active)
         });
       } catch (error) {
@@ -249,6 +259,7 @@ export function createCloudBackupSlice(
       const active = provider();
       const project = get().project;
       if (!active || !project) return;
+      if (!syncLinked(project.id)) return;
       if (active.getStatus() !== "connected") {
         // Not connected (e.g. reauth required): surface the link state; the
         // reconnect affordance in the UI handles the actual fix.

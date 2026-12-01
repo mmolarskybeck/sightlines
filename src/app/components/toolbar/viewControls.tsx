@@ -318,13 +318,7 @@ export function PrecisionSelect({
 // label text carries the state distinction (screen readers get it as the
 // accessible name even when the tier hides it); the trailing cloud glyph and
 // dot color are secondary, never the sole signal.
-export type StatusBadgeTone =
-  | "idle"
-  | "saving"
-  | "saved"
-  | "error"
-  | "attention"
-  | "backing-up";
+export type StatusBadgeTone = "idle" | "saving" | "saved" | "error" | "attention";
 
 export const StatusBadge = forwardRef<
   HTMLButtonElement,

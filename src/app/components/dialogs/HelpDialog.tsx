@@ -124,9 +124,9 @@ export function HelpDialog({
           <HintGroup group={generalHelpGroup(inputMode, isMac)} />
 
           <p className="help-privacy-note">
-            Projects and artwork images stay on this device unless you explicitly export
-            them or connect your own Dropbox for direct backup. Sightlines requires no
-            account and does not receive a copy of your work.
+            Projects and artwork images stay on this device unless you export them, turn
+            on sync for a project with your own Dropbox, or share a project link.
+            Sightlines requires no account and does not receive a copy of your work.
           </p>
         </div>
 

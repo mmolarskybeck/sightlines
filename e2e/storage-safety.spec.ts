@@ -264,22 +264,23 @@ test.describe("cloud backup", () => {
     await gotoApp(page);
     await openStoragePopover(page);
 
-    await expect(page.getByRole("heading", { name: "Save & backup" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Save & sync" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "On this device" })).toBeVisible();
     await expect(
       page.getByText("Saved automatically in this browser.", { exact: false })
     ).toBeVisible();
-    // One Dropbox row, carrying both promises (safe copy + other devices).
-    // Dropbox is configured in this build but not connected, so the row is the
-    // off state with the one way back on.
-    await expect(page.getByRole("heading", { name: "Dropbox", exact: true })).toBeVisible();
-    await expect(page.locator(".storage-popover-destinations")).toContainText("Off.");
+    // One Dropbox row. Dropbox is configured in this build but not connected,
+    // so the row is headed "Dropbox sync off" and offers the one switch.
+    await expect(page.getByRole("heading", { name: "Dropbox sync off", exact: true })).toBeVisible();
+    await expect(page.locator(".storage-popover-destinations")).toContainText(
+      "Turn on sync to keep this project stored in Dropbox."
+    );
     await expect(page.getByRole("button", { name: /Connect|Turn on/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Export backup file" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Storage settings" })).toBeVisible();
   });
 
-  test("backs up to Dropbox after an edit and shows the connected state", async ({ page }) => {
+  test("keeps a project with sync off out of Dropbox", async ({ page }) => {
     await installDropboxRoutes(page);
     await seedDropboxAuth(page);
     await gotoApp(page);
@@ -288,29 +289,19 @@ test.describe("cloud backup", () => {
     await renameProject(page, "Backup Happy Path");
     await expect(page.locator("button.status-badge")).toHaveText(/Saved/);
 
-    // Force the scheduler's hidden-tab flush and wait for the mocked upload.
-    const uploadRequest = page.waitForRequest((request) =>
-      request.url().includes("content.dropboxapi.com/2/files/upload")
-    );
+    let uploads = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("content.dropboxapi.com/2/files/upload")) uploads += 1;
+    });
     await flushCloudBackupOnHide(page);
-    await uploadRequest;
+    await page.waitForTimeout(1_000);
+    expect(uploads).toBe(0);
 
-    // The save-status popover reports the backup, and says the project is not
-    // on the curator's other devices yet (sync is a separate opt-in).
     await openStoragePopover(page);
     await expect(page.locator(".storage-popover-destinations")).toContainText(
-      "Backed up "
+      "Turn on sync to keep this project stored in Dropbox. To open it on another device, connect the same Dropbox account in Sightlines there."
     );
-    await expect(page.locator(".storage-popover-destinations")).toContainText(
-      "Not on your other devices yet."
-    );
-
-    // Settings shows the connected account.
-    await page.getByRole("button", { name: "Storage settings" }).click();
-    const settings = page.getByRole("dialog", { name: "Settings" });
-    await expect(settings).toBeVisible();
-    await expect(settings).toContainText("Connected as Test Curator");
-    await expect(settings.getByRole("button", { name: "Disconnect" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Turn on sync" })).toBeVisible();
   });
 
   test("surfaces the reconnect affordance when the refresh token is rejected", async ({
@@ -329,12 +320,15 @@ test.describe("cloud backup", () => {
     await seedDropboxAuth(page, { expired: true });
     await gotoApp(page);
 
-    // The expired access token forces a refresh on the next upload attempt.
+    // The expired access token forces a refresh on the next Dropbox call:
+    // listing the account's projects in the project manager.
     const tokenRequest = page.waitForRequest((request) =>
       request.url().includes("api.dropboxapi.com/oauth2/token")
     );
-    await flushCloudBackupOnHide(page);
+    await page.getByRole("button", { name: "Manage projects" }).click();
     await tokenRequest;
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Projects" })).toBeHidden();
 
     // Popover flips to the reconnect line.
     await openStoragePopover(page);
@@ -352,54 +346,15 @@ test.describe("cloud backup", () => {
     await expect(page.locator("svg.plan-svg")).toBeVisible();
   });
 
-  // The merged Dropbox row spends its one action on sync, so the manual backup
-  // gesture lives in the Export menu — this covers that route end to end and
-  // then checks the row reflects the upload.
-  test("backs up on demand and reflects it in the Dropbox row", async ({ page }) => {
+  test("offers sharing but no manual Dropbox backup in the Export menu", async ({ page }) => {
     await installDropboxRoutes(page);
     await seedDropboxAuth(page);
     await gotoApp(page);
 
-    // A real edit leaves the project dirty (nothing backed up yet).
-    await renameProject(page, "Manual Backup");
-    await expect(page.locator("button.status-badge")).toHaveText(/Saved/);
-
-    await openStoragePopover(page);
-    await expect(page.locator(".storage-popover-destinations")).toContainText(
-      "Changes waiting to back up. Not on your other devices yet."
-    );
-    await page.keyboard.press("Escape");
-
-    const uploadRequest = page.waitForRequest((request) =>
-      request.url().includes("content.dropboxapi.com/2/files/upload")
-    );
     await page.getByRole("button", { name: "Export", exact: true }).click();
-    await page.getByRole("menuitem", { name: /Back up to Dropbox/ }).click();
-    await uploadRequest;
-
-    await openStoragePopover(page);
-    await expect(page.locator(".storage-popover-destinations")).toContainText(
-      "Backed up "
-    );
-  });
-
-  test("offers a top-level Dropbox backup in the Export menu", async ({ page }) => {
-    await installDropboxRoutes(page);
-    await seedDropboxAuth(page);
-    await gotoApp(page);
-
-    // Back up once so the menu item can describe a last-backup time.
-    await renameProject(page, "Export Menu Cloud");
-    const uploadRequest = page.waitForRequest((request) =>
-      request.url().includes("content.dropboxapi.com/2/files/upload")
-    );
-    await flushCloudBackupOnHide(page);
-    await uploadRequest;
-
-    await page.getByRole("button", { name: "Export", exact: true }).click();
-    const item = page.getByRole("menuitem", { name: /Back up to Dropbox/ });
-    await expect(item).toBeVisible();
-    await expect(item).toContainText("Last backed up");
+    await expect(page.getByRole("menuitem", { name: /Share project link/ })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /Back up to Dropbox/ })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: /Set up cloud backup/ })).toHaveCount(0);
   });
 
   test("creates a one-link Dropbox snapshot from the Export menu", async ({ page }) => {
@@ -535,9 +490,20 @@ test.describe("cloud project browser", () => {
       await expect(page.locator("li.checklist-row")).toHaveCount(1);
     }
 
+    // The app no longer backs up a project whose sync is off, so stand in a
+    // legacy backup: a share snapshot is the same display-tier package, at
+    // /shares/<folder>/<file> where a backup lives at /backups/<folder>/<file>.
     const uploadCaptured = waitForUploadCaptured(page);
-    await flushCloudBackupOnHide(page);
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByRole("menuitem", { name: /Share project link/ }).click();
     await uploadCaptured;
+    await expect(page.getByRole("dialog", { name: "Share this project snapshot" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Share this project snapshot" })).toBeHidden();
+    capture.upload = {
+      ...capture.upload!,
+      path: capture.upload!.path.replace(/^\/shares\//, "/backups/")
+    };
     expect(capture.upload).not.toBeNull();
 
     // Delete the (only, currently open) local project through the manager UI.
@@ -591,9 +557,20 @@ test.describe("cloud project browser", () => {
 
     await renameProject(page, "Still Local Show");
 
+    // The app no longer backs up a project whose sync is off, so stand in a
+    // legacy backup: a share snapshot is the same display-tier package, at
+    // /shares/<folder>/<file> where a backup lives at /backups/<folder>/<file>.
     const uploadCaptured = waitForUploadCaptured(page);
-    await flushCloudBackupOnHide(page);
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByRole("menuitem", { name: /Share project link/ }).click();
     await uploadCaptured;
+    await expect(page.getByRole("dialog", { name: "Share this project snapshot" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Share this project snapshot" })).toBeHidden();
+    capture.upload = {
+      ...capture.upload!,
+      path: capture.upload!.path.replace(/^\/shares\//, "/backups/")
+    };
     expect(capture.upload).not.toBeNull();
 
     await openProjectManager(page);

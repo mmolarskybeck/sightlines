@@ -353,7 +353,9 @@ Prototypes, both read-only and stdlib Python, under `scripts/prototypes/`:
    writes a self-contained v1 head. That costs space but stays valid and readable.
    Old clients never touch `/blobs` or `/recovery`. Rollout needs no extra gate;
    recheck this if a service worker or installable build ever ships.
-4. **Recovery versions** at `/recovery/<full-project-id>/<ISO>.sightlines` (thin v2,
+4. **Recovery versions** (synced projects only — USER DECISION 2026-12-01: a project
+   with sync off never leaves the device, so recovery history in Dropbox is part of
+   sync) at `/recovery/<full-project-id>/<ISO>.sightlines` (thin v2,
    `add`, autorename off). Full id only; title and prefix are display aids. Legacy
    `/backups/…` folders stay untouched until phase 2/3 cleanup says otherwise.
 5. **Publication order** (head or recovery version):
@@ -497,6 +499,9 @@ algorithm, and the Basic-plan quota figure.
   session, and write the result back as a repair. Legacy heads over 1 MB keep the
   "Synced project <id8>" label. A head row's title now prefers the summary over the
   backup folder name.
+- 2026-12-01: legacy `/backups` uploads now happen only for projects with sync on
+  (USER DECISION), so phase 3b replaces them for synced projects only; existing
+  backups of sync-off projects stay listed, openable and deletable, never auto-pruned.
 - Not built yet (phase 3b): thin recovery versions at `/recovery/<id>/` with spaced
   retention, and retiring legacy backups. Also unmeasured: real Dropbox
   `finish_batch_v2` and `content_hash` behavior, and first-open request cost, on a

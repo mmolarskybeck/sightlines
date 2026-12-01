@@ -223,8 +223,8 @@ function BackupHistorySection({
         <div className="cloud-storage-setting-text">
           <span className="cloud-storage-label">Keep per project</span>
           <p className="cloud-storage-muted">
-            After each backup, older backups of that project beyond this number are removed. The
-            limit applies on every device.
+            Synced projects keep dated backups in Dropbox. After each backup, older backups of that
+            project beyond this number are removed. The limit applies on every device.
           </p>
         </div>
         <Select value={String(keep)} onValueChange={(value) => setKeep(Number(value))}>
@@ -734,13 +734,9 @@ function DangerZoneSection({
               on them is deleted.
             </li>
             <li>
-              This device will stop syncing. To sync a project again, open it and turn sync on from
-              the Dropbox button. You’ll need to do this for each project. If another device was
-              syncing a project, it will ask you before uploading it again.
-            </li>
-            <li>
-              Sightlines starts backing up again the next time you edit a project. To stop that,
-              disconnect Dropbox in Settings.
+              Sync turns off on this device, and nothing goes back to Dropbox until you turn sync on
+              for a project again: open it and use the Dropbox button, one project at a time. If
+              another device was syncing a project, it will ask you before uploading it again.
             </li>
           </ul>
           <p className="cloud-storage-confirm-note">Sightlines can’t undo this.</p>
