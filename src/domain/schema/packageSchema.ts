@@ -199,6 +199,16 @@ export function readPackageManifest(input: unknown): SightlinesPackage {
 
   const { schemaVersion } = versioned.data;
 
+  // 2 = a thin sync head (package/thinPackage.ts). The app assembles those
+  // into v1 before import, so reaching here means someone picked the raw
+  // file out of Dropbox. Literal rather than imported: schema must not depend
+  // on package/.
+  if (schemaVersion === 2) {
+    throw new Error(
+      "this is a Dropbox synced copy, which keeps its images separately. Open it from Projects in Dropbox instead."
+    );
+  }
+
   if (schemaVersion > PACKAGE_SCHEMA_VERSION) {
     throw new Error(
       `this package was made with a newer version of Sightlines (schema version ${schemaVersion}) than this app supports (version ${PACKAGE_SCHEMA_VERSION}). Open it with a newer version of the app.`

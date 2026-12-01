@@ -114,6 +114,13 @@ export function CloudStorageDialog({
           localProjects={localProjects}
           onRemoveShare={removeCloudShare}
         />
+        {inventory.blobs.count > 0 ? (
+          <p className="cloud-storage-muted">
+            Images used by synced copies: {pluralize(inventory.blobs.count, "image")},{" "}
+            {formatStorageBytes(inventory.blobs.sizeBytes)}. Each image is stored once for all
+            your projects.
+          </p>
+        ) : null}
         {inventory.otherFiles.length > 0 ? (
           <p className="cloud-storage-muted">
             Other files in the Sightlines folder: {pluralize(inventory.otherFiles.length, "file")},{" "}

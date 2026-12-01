@@ -9,6 +9,7 @@ import {
   DROPBOX_PKCE_STATE_KEY,
   DROPBOX_PKCE_VERIFIER_KEY,
   DROPBOX_SCOPES,
+  dropboxContentHash,
   MAX_BACKUP_DOWNLOAD_BYTES,
   type DropboxAuthRecord
 } from "./dropboxAuth";
@@ -1406,5 +1407,303 @@ describe("DropboxCloudBackupProvider", () => {
         expect(deletes).toHaveLength(0);
       });
     });
+  });
+});
+
+describe("account-wide image store", () => {
+  const H = (c: string) => c.repeat(64);
+  const apiArg = (init?: RequestInit) =>
+    JSON.parse(String((init?.headers as Record<string, string>)["Dropbox-API-Arg"]));
+
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("lists blob hashes across pages, ignoring folders and other names", async () => {
+    seedAuth();
+    const bodies: unknown[] = [];
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/files/list_folder")) {
+        bodies.push(JSON.parse(String(init?.body)));
+        return jsonResponse(200, {
+          entries: [
+            { ".tag": "file", name: H("a") },
+            { ".tag": "folder", name: H("b") },
+            { ".tag": "file", name: "notes.txt" }
+          ],
+          has_more: true,
+          cursor: "c1"
+        });
+      }
+      return jsonResponse(200, {
+        entries: [{ ".tag": "file", name: H("c") }],
+        has_more: false
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const hashes = await makeProvider().listBlobHashes();
+    expect([...hashes].sort()).toEqual([H("a"), H("c")]);
+    expect(bodies[0]).toEqual({ path: "/blobs" });
+  });
+
+  it("treats a missing blobs folder as empty", async () => {
+    seedAuth();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(409, {
+          error_summary: "path/not_found/..",
+          error: { ".tag": "path", path: { ".tag": "not_found" } }
+        })
+      )
+    );
+    expect((await makeProvider().listBlobHashes()).size).toBe(0);
+  });
+
+  function uploadMock(opts: { entries?: (blobs: Uint8Array[]) => Promise<unknown[]> } = {}) {
+    const starts: RequestInit[] = [];
+    const finishes: Array<{ entries: Array<Record<string, any>> }> = [];
+    let n = 0;
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/upload_session/start")) {
+        starts.push(init!);
+        return jsonResponse(200, { session_id: `s-${++n}` });
+      }
+      if (url.endsWith("/upload_session/finish_batch_v2")) {
+        const body = JSON.parse(String(init?.body));
+        finishes.push(body);
+        return jsonResponse(200, { entries: await opts.entries!([]) });
+      }
+      return jsonResponse(200, {});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return { fetchMock, starts, finishes };
+  }
+
+  it("uploads blobs in sessions and commits them in one batch", async () => {
+    seedAuth();
+    const b1 = new Uint8Array([1, 2, 3]);
+    const b2 = new Uint8Array([4, 5]);
+    const h1 = await dropboxContentHash(b1);
+    const h2 = await dropboxContentHash(b2);
+    const { starts, finishes } = uploadMock({
+      entries: async () => [
+        { ".tag": "success", content_hash: h1 },
+        { ".tag": "success", content_hash: h2 }
+      ]
+    });
+    await makeProvider().uploadBlobs([
+      { sha256: "1".repeat(64), bytes: b1 },
+      { sha256: "2".repeat(64), bytes: b2 }
+    ]);
+    expect(starts).toHaveLength(2);
+    for (const init of starts) expect(apiArg(init)).toEqual({ close: true });
+    expect(finishes).toHaveLength(1);
+    const entries = finishes[0].entries;
+    expect(entries.map((e) => e.commit.path)).toEqual(["/blobs/" + "1".repeat(64), "/blobs/" + "2".repeat(64)]);
+    for (const e of entries) {
+      expect(e.commit).toMatchObject({ mode: "add", strict_conflict: false, autorename: false });
+    }
+    expect(entries.map((e) => e.cursor.offset)).toEqual([3, 2]);
+    expect(new Set(entries.map((e) => e.cursor.session_id))).toEqual(new Set(["s-1", "s-2"]));
+  });
+
+  it("dedupes repeated hashes", async () => {
+    seedAuth();
+    const b = new Uint8Array([1]);
+    const h = await dropboxContentHash(b);
+    const { starts } = uploadMock({ entries: async () => [{ ".tag": "success", content_hash: h }] });
+    await makeProvider().uploadBlobs([
+      { sha256: H("1"), bytes: b },
+      { sha256: H("1"), bytes: b }
+    ]);
+    expect(starts).toHaveLength(1);
+  });
+
+  it("rejects transient on a content hash mismatch", async () => {
+    seedAuth();
+    uploadMock({ entries: async () => [{ ".tag": "success", content_hash: "wrong" }] });
+    const error = await makeProvider()
+      .uploadBlobs([{ sha256: H("1"), bytes: new Uint8Array([1]) }])
+      .catch((e) => e);
+    expect(error).toBeInstanceOf(CloudBackupError);
+    expect(error.kind).toBe("transient");
+  });
+
+  it("maps insufficient_space to quota", async () => {
+    seedAuth();
+    uploadMock({
+      entries: async () => [
+        { ".tag": "failure", failure: { ".tag": "path", path: { ".tag": "insufficient_space" } } }
+      ]
+    });
+    const error = await makeProvider()
+      .uploadBlobs([{ sha256: H("1"), bytes: new Uint8Array([1]) }])
+      .catch((e) => e);
+    expect(error).toBeInstanceOf(CloudBackupError);
+    expect(error.kind).toBe("quota");
+  });
+
+  it("rejects an invalid hash before any request", async () => {
+    seedAuth();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      makeProvider().uploadBlobs([{ sha256: "../evil", bytes: new Uint8Array([1]) }])
+    ).rejects.toBeInstanceOf(RangeError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("uploads nothing for an empty list", async () => {
+    seedAuth();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await makeProvider().uploadBlobs([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("downloads a blob by hash", async () => {
+    seedAuth();
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(new Uint8Array([9, 8, 7]), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const bytes = await makeProvider().downloadBlob(H("d"));
+    expect([...bytes]).toEqual([9, 8, 7]);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/2/files/download");
+    expect(apiArg(fetchMock.mock.calls[0][1])).toEqual({ path: "/blobs/" + H("d") });
+  });
+
+  it("classifies a missing blob as not-found and rejects bad hashes before fetch", async () => {
+    seedAuth();
+    const fetchMock = vi.fn(async () => new Response("path/not_found/", { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const error = await makeProvider().downloadBlob(H("d")).catch((e) => e);
+    expect(error).toBeInstanceOf(CloudBackupError);
+    expect(error.kind).toBe("not-found");
+    fetchMock.mockClear();
+    await expect(makeProvider().downloadBlob("nope")).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("requires the read scope", async () => {
+    seedAuth({ scope: LEGACY_SCOPES });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const error = await makeProvider().listBlobHashes().catch((e) => e);
+    expect(error).toBeInstanceOf(CloudBackupError);
+    expect(error.kind).toBe("reauth");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("synced-project index", () => {
+  const INDEX_TEXT = '{"version":1,"projects":{}}';
+  const apiArg = (init?: RequestInit) =>
+    JSON.parse(String((init?.headers as Record<string, string>)["Dropbox-API-Arg"]));
+
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("reads the index text and revision", async () => {
+    seedAuth();
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(INDEX_TEXT, {
+          status: 200,
+          headers: { "Dropbox-API-Result": '{"rev":"r1"}' }
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(makeProvider().readSyncIndex()).resolves.toEqual({
+      text: INDEX_TEXT,
+      rev: "r1"
+    });
+    expect(apiArg(fetchMock.mock.calls[0][1])).toEqual({ path: "/projects/index.json" });
+  });
+
+  it("returns null when the index does not exist", async () => {
+    seedAuth();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("path/not_found/", { status: 409 }))
+    );
+    await expect(makeProvider().readSyncIndex()).resolves.toBeNull();
+  });
+
+  it("rejects a read that reports no revision", async () => {
+    seedAuth();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(INDEX_TEXT, { status: 200 })));
+    await expect(makeProvider().readSyncIndex()).rejects.toMatchObject({
+      kind: "transient"
+    });
+  });
+
+  it("creates the index with add when there is no base revision", async () => {
+    seedAuth();
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      jsonResponse(200, { rev: "r1" })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await makeProvider().writeSyncIndex(INDEX_TEXT, null);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain("/2/files/upload");
+    expect(apiArg(init)).toMatchObject({
+      path: "/projects/index.json",
+      mode: "add",
+      strict_conflict: true,
+      autorename: false
+    });
+    const body = init?.body as BodyInit;
+    const bytes =
+      body instanceof Uint8Array ? body : new Uint8Array(body as ArrayBuffer);
+    expect(new TextDecoder().decode(bytes)).toBe(INDEX_TEXT);
+  });
+
+  it("updates against the base revision", async () => {
+    seedAuth();
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      jsonResponse(200, { rev: "r2" })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await makeProvider().writeSyncIndex(INDEX_TEXT, "r1");
+    expect(apiArg(fetchMock.mock.calls[0][1]).mode).toEqual({
+      ".tag": "update",
+      update: "r1"
+    });
+  });
+
+  it("surfaces a stale write as a conflict", async () => {
+    seedAuth();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(409, {
+          error_summary: "path/conflict/file/",
+          error: { ".tag": "path", reason: { ".tag": "conflict", conflict: { ".tag": "file" } } }
+        })
+      )
+    );
+    await expect(makeProvider().writeSyncIndex(INDEX_TEXT, "r0")).rejects.toMatchObject({
+      kind: "conflict"
+    });
+  });
+
+  it("needs the read scope", async () => {
+    seedAuth({ scope: LEGACY_SCOPES });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(makeProvider().readSyncIndex()).rejects.toMatchObject({ kind: "reauth" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

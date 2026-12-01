@@ -692,9 +692,12 @@ export function buildCloudProjectRows(input: {
       ? null
       : matchOneSyncHead(input.syncHeads, folder.projectIdPrefix);
 
+    // The head's summary is newer than the folder name, which only changes
+    // when the next backup renames the folder.
+    const title = head?.summary?.title || folder.title;
     return {
       key: folder.folderName,
-      title: folder.title,
+      title,
       tag: matchesLocalProject ? null : CLOUD_PROJECT_ABSENT_TAG,
       meta: head
         ? formatCloudProjectSyncMeta({ syncedIso: head.serverModifiedIso, now: input.now })
@@ -704,7 +707,7 @@ export function buildCloudProjectRows(input: {
             now: input.now
           }),
       actionLabel: getCloudProjectActionLabel(matchesLocalProject),
-      actionAriaLabel: getCloudProjectActionAriaLabel(matchesLocalProject, folder.title),
+      actionAriaLabel: getCloudProjectActionAriaLabel(matchesLocalProject, title),
       target: { kind: "folder", folder }
     };
   });
@@ -737,16 +740,21 @@ export function buildCloudProjectRows(input: {
     })
     .map((head): CloudProjectRow => {
       const shortId = formatSyncHeadShortId(head.projectId);
+      // Labeled from the synced-project index when it could be; otherwise the
+      // honest fallback plus the short code that tells two of them apart.
+      const title = head.summary?.title || null;
       return {
         key: getCloudSyncRowKey(head.projectId),
-        title: CLOUD_PROJECT_UNTITLED_SYNC_TITLE,
-        tag: shortId,
+        title: title ?? CLOUD_PROJECT_UNTITLED_SYNC_TITLE,
+        tag: title ? CLOUD_PROJECT_ABSENT_TAG : shortId,
         meta: formatCloudProjectSyncMeta({
           syncedIso: head.serverModifiedIso,
           now: input.now
         }),
         actionLabel: getCloudProjectActionLabel(false),
-        actionAriaLabel: `Open synced project ${shortId} from Dropbox`,
+        actionAriaLabel: title
+          ? getCloudProjectActionAriaLabel(false, title)
+          : `Open synced project ${shortId} from Dropbox`,
         target: { kind: "sync-head", head }
       };
     });
