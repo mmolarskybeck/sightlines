@@ -10245,6 +10245,21 @@ button.import-conflict-headtext:hover .import-conflict-caret { color: var(--ink)
 .new-artwork-dialog { width: min(28rem, calc(100vw - 2rem)); }
 .bulk-edit-fields { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-14) var(--space-24) var(--space-20); }
 
+/* New-work Type picker: two equal cells filling the Width column, 32px tall
+   and --type-sm like the inputs beside it (track 4px + 24px item + 4px). */
+.new-artwork-type {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+}
+.new-artwork-type .seg-item {
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 var(--space-8);
+  font-size: var(--type-sm);
+  font-weight: var(--weight-medium);
+}
+
 /* Root error boundary fallback: the whole window, centred like the canvas
    empty states (ErrorBoundary.tsx). */
 .app-error-fallback {

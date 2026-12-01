@@ -16,6 +16,16 @@ Small, actionable scraps that don't fit the roadmap (`docs/plan.md` §9) or the 
 * 3D: keep a wall up so a sightline through an open door into the room reads from outside.
 * 3D: cm/ft toggle; move/nudge wall text and other objects, not just artworks; add doors and windows (parity with plan/elevation); a rotate control next to the hand tool for selected objects.
 
+## Cold-user test findings (2026-11-30)
+
+The top three items from this pass (unit hints, non-drag placement, clearing the room to start over) are Near-Term Order #1 in `docs/status.md`. The rest:
+
+* Eyeline toggle state: the tester turned the eyeline *off* while thinking it was on. Check that the button's pressed state matches the canvas, and consider labeling the line with its height (e.g. 57").
+* Backup nudge: when Dropbox isn't connected, prompt to export a `.sightlines` file after N days of edits without a backup ("Some browsers clear local data after inactivity" in Settings alarmed a user planning three weeks of work).
+* Live segment readout while drawing walls is too fussy (9' 10 13/16"): round the display to the nearest 1/8" while snapping stays precise.
+* Export menu: alongside the share-link rewrite (Near-Term #1d), make it clear that PDFs are the way to send a plan without Dropbox.
+* Help dialog says "Drag from the checklist straight onto a wall"; once the Place action exists, mention it there too.
+
 ## Project management
 
 * Bulk edit of projects in the project manager.
