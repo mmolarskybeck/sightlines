@@ -11,7 +11,7 @@ export async function getStaticPaths() {
 }
 
 const { entry } = Astro.props;
-const { title, description, kicker, lede, updated } = entry.data;
+const { title, description, lede, updated } = entry.data;
 const { Content } = await render(entry);
 
 const formattedUpdated = updated
@@ -26,9 +26,8 @@ const formattedUpdated = updated
 
 <BaseLayout title={title} description={description}>
   <main class="page-main">
-    <p class="kicker">{kicker}</p>
     <h1 class="page-title">{title}</h1>
-    <p class="lede">{lede}</p>
+    {lede && <p class="lede">{lede}</p>}
     <div class="prose">
       <Content />
     </div>

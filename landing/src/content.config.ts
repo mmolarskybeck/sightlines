@@ -7,8 +7,7 @@ const pages = defineCollection({
   schema: z.object({
     title: z.string(),
     description: z.string(),
-    kicker: z.string(),
-    lede: z.string(),
+    lede: z.string().optional(),
     updated: z.coerce.date().optional(),
   }),
 });

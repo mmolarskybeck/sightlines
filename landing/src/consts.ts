@@ -3,14 +3,12 @@ export const APP_URL = "https://app.sightlines.art/";
 export const SITE_NAME = "Sightlines";
 
 export const SITE_TAGLINE =
-  "Exhibition planning, drawn to scale, private by design.";
+  "Exhibition planning, drawn to scale.";
 
 export const DEFAULT_DESCRIPTION =
-  "Sightlines is a private-by-design exhibition planning tool for scaled room layouts, wall elevations, artwork placement, and 3D preview. Built for curators, galleries, museums, and installation teams.";
+  "Draw gallery spaces, arrange artworks at their actual dimensions, and preview your exhibition in 3D. Free exhibition planning in your browser, with no installation or sign-up.";
 
 export const NAV_LINKS = [
   { href: "/about", label: "About" },
-  { href: "/privacy", label: "Privacy" },
-  { href: "/security", label: "Security" },
-  { href: "/it", label: "For IT teams" },
+  { href: "/privacy", label: "Privacy & security" },
 ] as const;
