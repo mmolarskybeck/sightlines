@@ -421,7 +421,9 @@ algorithm, and the Basic-plan quota figure.
 ## Phase 2 as built (2026-11-17)
 
 - Entry: "Manage storage" in the project manager's "Projects in Dropbox" header
-  opens `CloudStorageDialog` (USER DECISION: project manager, not Settings).
+  swaps the dialog to `CloudStoragePanel` in place, with a back button
+  (USER DECISION: project manager, not Settings; 2026-11-30: a sub-view, not a
+  second modal stacked on the list).
 - Inventory: one recursive `list_folder` of the App Folder root plus
   `users/get_space_usage` (best-effort), grouped by `dropboxInventory.ts`. Groups
   join on the full id from a head or bare-id folder, else on the 8-char prefix
@@ -438,9 +440,29 @@ algorithm, and the Basic-plan quota figure.
 - Shares are removed one at a time after an inline confirm.
   `deleteStorageFiles` refuses any path outside `/backups/*/*.sightlines` and
   `/shares/*/*.sightlines`.
-- Not built: deliberate whole-project cloud removal (it needs a verified archive
-  first), shared-link metadata (`sharing.read`), and the quota-full flow beyond
-  "deletes do not need space".
+- Whole-project removal (USER DECISION 2026-11-30): "Remove…" on a storage
+  row whose project is NOT on this device (stricter prefix rule: any possible
+  local owner refuses; the slice re-checks the device's project list). It
+  re-lists, deletes the head and backups still matching the preview (path +
+  rev, `deleteStorageFiles(..., { allowSyncHeads: true })` — the only head
+  delete), shares only when the confirm's checkbox opts in, then
+  `deleteEmptyStorageFolders` removes per-project folders that list empty (an
+  empty named backup folder would otherwise show as a zero-backup row in the
+  project browser). Blobs stay (collection deferred). A device that still
+  holds the project gets the existing "synced copy is missing" prompt and
+  re-backs it up on its next edit; there is no tombstone. On-device rows get
+  "Turn off sync" instead (deletes this device's sync record only); removing
+  one means deleting it from Projects first.
+- Danger zone (USER DECISION 2026-11-30): one full reset, "Delete everything
+  in Dropbox", behind a typed DELETE. `deleteAllStorage` deletes whole
+  app-owned root folders in order /projects, /shares, /backups, /blobs,
+  /settings (synced copies before the images they reference); files outside
+  them stay. Once /projects is gone, sync is turned off on this device for
+  every project (otherwise its next check reads "synced copy missing").
+  Nothing local is touched. Images alone are never offered: thin heads
+  reference /blobs, so deleting images alone breaks every synced copy.
+- Not built: shared-link metadata (`sharing.read`) and the quota-full flow
+  beyond "deletes do not need space".
 
 ## Phase 3a as built (2026-11-30): thin heads and `/blobs`
 

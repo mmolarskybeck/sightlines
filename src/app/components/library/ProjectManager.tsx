@@ -1,4 +1,5 @@
-import { type ComponentProps, type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, type RefObject, useEffect, useRef, useState } from "react";
+import { CaretLeftIcon } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
 import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
@@ -23,20 +24,24 @@ import type {
 import type { CloudProjectsStatus } from "../../store/cloudProjectsSlice";
 import { pluralize } from "../shared/pluralize";
 import { Button } from "../ui/button";
-import { DeferredDialog, deferredModule } from "../shared/DeferredDialog";
-import type { CloudStorageDialog } from "./CloudStorageDialog";
+import { deferredModule } from "../shared/DeferredDialog";
+import type { CloudStoragePanel } from "./CloudStoragePanel";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
 // Its own chunk, fetched when "Manage storage" is first used (warmed on
 // hover/focus of that button), not with the project manager.
-const cloudStorageDialogModule = deferredModule<ComponentProps<typeof CloudStorageDialog>>(() =>
-  import("./CloudStorageDialog").then((module) => module.CloudStorageDialog)
+const cloudStoragePanelModule = deferredModule<Parameters<typeof CloudStoragePanel>[0]>(() =>
+  import("./CloudStoragePanel").then((module) => module.CloudStoragePanel)
 );
-const preloadCloudStorageDialog = () => {
-  cloudStorageDialogModule.preload().catch(() => {});
+const preloadCloudStoragePanel = () => {
+  cloudStoragePanelModule.preload().catch(() => {});
 };
+
+// Matches DeferredDialog: a quick chunk load shows nothing, a slow one a
+// loading line.
+const STORAGE_LOADING_DELAY_MS = 300;
 
 // The project switcher's list role, upgraded from a caret dropdown into a
 // modal: same open/rename/delete verbs as before, plus per-project counts and
@@ -100,7 +105,37 @@ export function ProjectManager({
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
-  const [storageOpen, setStorageOpen] = useState(false);
+  // "storage" swaps the dialog's contents for the Dropbox storage screen,
+  // with a back button, instead of stacking a second modal over this one.
+  const [view, setView] = useState<"projects" | "storage">("projects");
+  const [wasOpen, setWasOpen] = useState(open);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
+  const manageStorageRef = useRef<HTMLButtonElement>(null);
+  // Focus follows the view swap: into the back button going forward, back to
+  // "Manage storage" on return. Skipped on the first render of each open.
+  const focusAfterSwap = useRef(false);
+
+  // Every open starts on the project list. Reset during render on the open
+  // transition (not in an effect on close), so a closing dialog fades out
+  // showing what it showed and a reopened one never paints a stale frame.
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setView("projects");
+  }
+
+  useEffect(() => {
+    if (!focusAfterSwap.current) return;
+    focusAfterSwap.current = false;
+    (view === "storage" ? backButtonRef : manageStorageRef).current?.focus();
+  }, [view]);
+
+  const showView = (next: "projects" | "storage") => {
+    focusAfterSwap.current = true;
+    setView(next);
+    // Storage may have removed projects from Dropbox; the "In Dropbox" rows
+    // must not keep offering them.
+    if (next === "projects" && showCloudProjects) void onRefreshCloudProjects();
+  };
 
   // Disconnected users see nothing new here — Settings owns connecting. A grant
   // that needs reauthorization still shows the section, because that state has
@@ -230,244 +265,330 @@ export function ProjectManager({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="project-manager-dialog">
-        <DialogHeader>
-          <DialogTitle>Projects</DialogTitle>
-        </DialogHeader>
+        {view === "storage" ? (
+          <>
+            <DialogHeader className="dialog-header-with-back">
+              {/* No tooltip: focus lands here on every swap, and a Radix tooltip
+                  opens on focus. The chevron beside the title reads as "back". */}
+              <button
+                ref={backButtonRef}
+                aria-label="Back to Projects"
+                className="dialog-back"
+                type="button"
+                onClick={() => showView("projects")}
+              >
+                <CaretLeftIcon aria-hidden="true" size={16} />
+              </button>
+              <DialogTitle>Manage Dropbox storage</DialogTitle>
+            </DialogHeader>
+            <CloudStorageView
+              localProjects={
+                summaries?.map((summary) => ({
+                  id: summary.id,
+                  title: summary.title
+                })) ?? null
+              }
+            />
+          </>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>Projects</DialogTitle>
+            </DialogHeader>
 
-        <div className="project-manager-toolbar">
-          <span className="project-manager-count">
-            {summaries ? pluralize(summaries.length, "project") : ""}
-          </span>
-          <Button disabled={busy} size="sm" variant="outline" onClick={() => void handleCreate()}>
-            <PlusIcon aria-hidden="true" size={14} />
-            <span>New project</span>
-          </Button>
-        </div>
+            <div className="project-manager-toolbar">
+              <span className="project-manager-count">
+                {summaries ? pluralize(summaries.length, "project") : ""}
+              </span>
+              <Button
+                disabled={busy}
+                size="sm"
+                variant="outline"
+                onClick={() => void handleCreate()}
+              >
+                <PlusIcon aria-hidden="true" size={14} />
+                <span>New project</span>
+              </Button>
+            </div>
 
-        <div className="project-manager-list" aria-label="Saved projects">
-          {summaries === null ? (
-            <p className="project-manager-empty">Loading…</p>
-          ) : summaries.length === 0 ? (
-            <p className="project-manager-empty">No saved projects yet.</p>
-          ) : (
-            summaries.map((summary) => {
-              const isCurrent = summary.id === currentProjectId;
-              const isEditing = editingId === summary.id;
-              const isConfirmingDelete = confirmingDeleteId === summary.id;
-              const isExporting = exportingId === summary.id;
-              const isDuplicating = duplicatingId === summary.id;
-              const draftIsValid = draftTitle.trim().length > 0;
+            <div className="project-manager-list" aria-label="Saved projects">
+              {summaries === null ? (
+                <p className="project-manager-empty">Loading…</p>
+              ) : summaries.length === 0 ? (
+                <p className="project-manager-empty">No saved projects yet.</p>
+              ) : (
+                summaries.map((summary) => {
+                  const isCurrent = summary.id === currentProjectId;
+                  const isEditing = editingId === summary.id;
+                  const isConfirmingDelete = confirmingDeleteId === summary.id;
+                  const isExporting = exportingId === summary.id;
+                  const isDuplicating = duplicatingId === summary.id;
+                  const draftIsValid = draftTitle.trim().length > 0;
 
-              return (
-                <div
-                  className={
-                    isCurrent ? "project-manager-row is-current" : "project-manager-row"
-                  }
-                  key={summary.id}
-                >
-                  {isEditing ? (
-                    <form
-                      className="project-manager-rename-form"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void commitRename(summary.id);
-                      }}
+                  return (
+                    <div
+                      className={
+                        isCurrent ? "project-manager-row is-current" : "project-manager-row"
+                      }
+                      key={summary.id}
                     >
-                      <Input
-                        aria-label={`Rename ${summary.title}`}
-                        autoFocus
-                        size="compact"
-                        value={draftTitle}
-                        onChange={(event) => setDraftTitle(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Escape") {
+                      {isEditing ? (
+                        <form
+                          className="project-manager-rename-form"
+                          onSubmit={(event) => {
                             event.preventDefault();
-                            cancelRename();
-                          }
-                        }}
-                      />
-                      <IconTooltip disabled={!draftIsValid} label="Save name">
-                        <Button
-                          aria-label="Save project name"
-                          className="icon-button compact"
-                          disabled={!draftIsValid}
-                          size="icon-sm"
-                          type="submit"
-                          variant="ghost"
+                            void commitRename(summary.id);
+                          }}
                         >
-                          <CheckIcon aria-hidden="true" size={14} />
-                        </Button>
-                      </IconTooltip>
-                      <IconTooltip label="Cancel">
-                        <Button
-                          aria-label="Cancel rename"
-                          className="icon-button compact"
-                          size="icon-sm"
-                          variant="ghost"
-                          onClick={cancelRename}
-                        >
-                          <XIcon aria-hidden="true" size={14} />
-                        </Button>
-                      </IconTooltip>
-                    </form>
-                  ) : (
-                    <>
-                      <button
-                        className="project-manager-open"
-                        disabled={busy}
-                        type="button"
-                        onClick={() => void handleOpen(summary.id)}
-                      >
-                        <span className="project-manager-title">
-                          {summary.title}
-                          {isCurrent ? (
-                            <span className="project-manager-current-tag">Current</span>
-                          ) : null}
-                        </span>
-                        <span className="project-manager-meta">
-                          {formatUpdatedAt(summary.updatedAt)} ·{" "}
-                          {pluralize(summary.roomCount, "room")} ·{" "}
-                          {pluralize(summary.artworkCount, "work")}
-                        </span>
-                      </button>
-
-                      {isConfirmingDelete ? (
-                        <div className="project-manager-delete-confirm">
-                          <span>Delete?</span>
-                          <Button
-                            disabled={busy}
-                            size="sm"
-                            variant="destructive"
-                            onClick={() => void handleDelete(summary.id)}
-                          >
-                            Delete
-                          </Button>
+                          <Input
+                            aria-label={`Rename ${summary.title}`}
+                            autoFocus
+                            size="compact"
+                            value={draftTitle}
+                            onChange={(event) => setDraftTitle(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Escape") {
+                                event.preventDefault();
+                                cancelRename();
+                              }
+                            }}
+                          />
+                          <IconTooltip disabled={!draftIsValid} label="Save name">
+                            <Button
+                              aria-label="Save project name"
+                              className="icon-button compact"
+                              disabled={!draftIsValid}
+                              size="icon-sm"
+                              type="submit"
+                              variant="ghost"
+                            >
+                              <CheckIcon aria-hidden="true" size={14} />
+                            </Button>
+                          </IconTooltip>
                           <IconTooltip label="Cancel">
                             <Button
-                              aria-label="Cancel delete"
+                              aria-label="Cancel rename"
                               className="icon-button compact"
                               size="icon-sm"
                               variant="ghost"
-                              onClick={() => setConfirmingDeleteId(null)}
+                              onClick={cancelRename}
                             >
                               <XIcon aria-hidden="true" size={14} />
                             </Button>
                           </IconTooltip>
-                        </div>
+                        </form>
                       ) : (
-                        <div className="project-manager-actions">
-                          <IconTooltip disabled={busy} label="Duplicate project">
-                            <Button
-                              aria-busy={isDuplicating}
-                              aria-label={`Duplicate ${summary.title}`}
-                              className="icon-button compact"
-                              disabled={busy}
-                              size="icon-sm"
-                              variant="ghost"
-                              onClick={() => void handleDuplicate(summary.id)}
-                            >
-                              {isDuplicating ? (
-                                <CircleNotchIcon
-                                  aria-hidden="true"
-                                  className="animate-spin"
-                                  size={14}
-                                />
-                              ) : (
-                                <CopyIcon aria-hidden="true" size={14} />
-                              )}
-                            </Button>
-                          </IconTooltip>
-                          <IconTooltip disabled={busy || isExporting} label="Export project backup">
-                            <Button
-                              aria-busy={isExporting}
-                              aria-label={`Export ${summary.title}`}
-                              className="icon-button compact"
-                              disabled={busy || isExporting}
-                              size="icon-sm"
-                              variant="ghost"
-                              onClick={() => void handleExport(summary.id)}
-                            >
-                              {isExporting ? (
-                                <CircleNotchIcon
-                                  aria-hidden="true"
-                                  className="animate-spin"
-                                  size={14}
-                                />
-                              ) : (
-                                <DownloadSimpleIcon aria-hidden="true" size={14} />
-                              )}
-                            </Button>
-                          </IconTooltip>
-                          <IconTooltip disabled={busy} label="Rename project">
-                            <Button
-                              aria-label={`Rename ${summary.title}`}
-                              className="icon-button compact"
-                              disabled={busy}
-                              size="icon-sm"
-                              variant="ghost"
-                              onClick={() => startRename(summary)}
-                            >
-                              <PencilSimpleIcon aria-hidden="true" size={14} />
-                            </Button>
-                          </IconTooltip>
-                          <IconTooltip disabled={busy} label="Delete project">
-                            <Button
-                              aria-label={`Delete ${summary.title}`}
-                              className="icon-button compact"
-                              disabled={busy}
-                              size="icon-sm"
-                              variant="ghost"
-                              onClick={() => {
-                                setEditingId(null);
-                                setConfirmingDeleteId(summary.id);
-                              }}
-                            >
-                              <TrashIcon aria-hidden="true" size={14} />
-                            </Button>
-                          </IconTooltip>
-                        </div>
+                        <>
+                          <button
+                            className="project-manager-open"
+                            disabled={busy}
+                            type="button"
+                            onClick={() => void handleOpen(summary.id)}
+                          >
+                            <span className="project-manager-title">
+                              {summary.title}
+                              {isCurrent ? (
+                                <span className="project-manager-current-tag">Current</span>
+                              ) : null}
+                            </span>
+                            <span className="project-manager-meta">
+                              {formatUpdatedAt(summary.updatedAt)} ·{" "}
+                              {pluralize(summary.roomCount, "room")} ·{" "}
+                              {pluralize(summary.artworkCount, "work")}
+                            </span>
+                          </button>
+
+                          {isConfirmingDelete ? (
+                            <div className="project-manager-delete-confirm">
+                              <span>Delete?</span>
+                              <Button
+                                disabled={busy}
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => void handleDelete(summary.id)}
+                              >
+                                Delete
+                              </Button>
+                              <IconTooltip label="Cancel">
+                                <Button
+                                  aria-label="Cancel delete"
+                                  className="icon-button compact"
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  onClick={() => setConfirmingDeleteId(null)}
+                                >
+                                  <XIcon aria-hidden="true" size={14} />
+                                </Button>
+                              </IconTooltip>
+                            </div>
+                          ) : (
+                            <div className="project-manager-actions">
+                              <IconTooltip disabled={busy} label="Duplicate project">
+                                <Button
+                                  aria-busy={isDuplicating}
+                                  aria-label={`Duplicate ${summary.title}`}
+                                  className="icon-button compact"
+                                  disabled={busy}
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  onClick={() => void handleDuplicate(summary.id)}
+                                >
+                                  {isDuplicating ? (
+                                    <CircleNotchIcon
+                                      aria-hidden="true"
+                                      className="animate-spin"
+                                      size={14}
+                                    />
+                                  ) : (
+                                    <CopyIcon aria-hidden="true" size={14} />
+                                  )}
+                                </Button>
+                              </IconTooltip>
+                              <IconTooltip
+                                disabled={busy || isExporting}
+                                label="Export project backup"
+                              >
+                                <Button
+                                  aria-busy={isExporting}
+                                  aria-label={`Export ${summary.title}`}
+                                  className="icon-button compact"
+                                  disabled={busy || isExporting}
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  onClick={() => void handleExport(summary.id)}
+                                >
+                                  {isExporting ? (
+                                    <CircleNotchIcon
+                                      aria-hidden="true"
+                                      className="animate-spin"
+                                      size={14}
+                                    />
+                                  ) : (
+                                    <DownloadSimpleIcon aria-hidden="true" size={14} />
+                                  )}
+                                </Button>
+                              </IconTooltip>
+                              <IconTooltip disabled={busy} label="Rename project">
+                                <Button
+                                  aria-label={`Rename ${summary.title}`}
+                                  className="icon-button compact"
+                                  disabled={busy}
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  onClick={() => startRename(summary)}
+                                >
+                                  <PencilSimpleIcon aria-hidden="true" size={14} />
+                                </Button>
+                              </IconTooltip>
+                              <IconTooltip disabled={busy} label="Delete project">
+                                <Button
+                                  aria-label={`Delete ${summary.title}`}
+                                  className="icon-button compact"
+                                  disabled={busy}
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    setEditingId(null);
+                                    setConfirmingDeleteId(summary.id);
+                                  }}
+                                >
+                                  <TrashIcon aria-hidden="true" size={14} />
+                                </Button>
+                              </IconTooltip>
+                            </div>
+                          )}
+                        </>
                       )}
-                    </>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
 
-        {showCloudProjects ? (
-          <CloudProjectsSection
-            busy={busy}
-            folders={cloudProjects}
-            syncHeads={cloudSyncHeads}
-            // null, not [], while this device's own list is still loading: an
-            // unread device is not an empty one, and the row model withholds
-            // rows it cannot prove are absent from here.
-            localProjectIds={summaries?.map((summary) => summary.id) ?? null}
-            openingRowKey={cloudProjectOpening}
-            providerStatus={cloudBackupProviderStatus}
-            status={cloudProjectsStatus}
-            onManageStorage={() => setStorageOpen(true)}
-            onOpenRow={handleOpenCloudRow}
-            onReconnect={onReconnectCloudBackup}
-            onRetry={onRefreshCloudProjects}
-          />
-        ) : null}
-
-        <DeferredDialog
-          className="cloud-storage-dialog"
-          module={cloudStorageDialogModule}
-          open={storageOpen}
-          title="Dropbox storage"
-          onOpenChange={setStorageOpen}
-          props={{
-            localProjects:
-              summaries?.map((summary) => ({ id: summary.id, title: summary.title })) ?? null
-          }}
-        />
+            {showCloudProjects ? (
+              <CloudProjectsSection
+                busy={busy}
+                folders={cloudProjects}
+                syncHeads={cloudSyncHeads}
+                // null, not [], while this device's own list is still loading: an
+                // unread device is not an empty one, and the row model withholds
+                // rows it cannot prove are absent from here.
+                localProjectIds={summaries?.map((summary) => summary.id) ?? null}
+                openingRowKey={cloudProjectOpening}
+                providerStatus={cloudBackupProviderStatus}
+                status={cloudProjectsStatus}
+                manageStorageRef={manageStorageRef}
+                onManageStorage={() => showView("storage")}
+                onOpenRow={handleOpenCloudRow}
+                onReconnect={onReconnectCloudBackup}
+                onRetry={onRefreshCloudProjects}
+              />
+            ) : null}
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );
+}
+
+// The storage screen's body: the panel once its chunk is in, a loading line if
+// that takes a moment, and DeferredDialog's reload advice if it fails (a chunk
+// that failed once won't refetch in place; see DeferredDialog).
+function CloudStorageView({
+  localProjects
+}: {
+  localProjects: { id: string; title: string }[] | null;
+}) {
+  const [Panel, setPanel] = useState(() => cloudStoragePanelModule.loaded());
+  const [phase, setPhase] = useState<"waiting" | "slow" | "failed">("waiting");
+
+  useEffect(() => {
+    if (Panel) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => setPhase("slow"), STORAGE_LOADING_DELAY_MS);
+    cloudStoragePanelModule.preload().then(
+      (component) => {
+        if (cancelled) return;
+        window.clearTimeout(timer);
+        setPanel(() => component);
+      },
+      () => {
+        if (cancelled) return;
+        window.clearTimeout(timer);
+        setPhase("failed");
+      }
+    );
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [Panel]);
+
+  if (Panel) return <Panel localProjects={localProjects} />;
+  if (phase === "failed") {
+    return (
+      <div className="deferred-dialog-state" role="alert">
+        <p>
+          This couldn’t load, usually because the connection dropped or Sightlines was updated since
+          this page opened. Reload the page to try again.
+        </p>
+        <div className="deferred-dialog-actions">
+          <Button size="sm" onClick={() => window.location.reload()}>
+            Reload page
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  if (phase === "slow") {
+    return (
+      <p aria-busy="true" className="deferred-dialog-state">
+        <CircleNotchIcon aria-hidden="true" className="animate-spin" size={14} />
+        <span>Loading…</span>
+      </p>
+    );
+  }
+  return null;
 }
 
 // The account's projects in Dropbox, listed under the ones on this device: the
@@ -486,6 +607,7 @@ function CloudProjectsSection({
   openingRowKey,
   providerStatus,
   status,
+  manageStorageRef,
   onManageStorage,
   onOpenRow,
   onReconnect,
@@ -498,6 +620,7 @@ function CloudProjectsSection({
   openingRowKey: string | null;
   providerStatus: CloudBackupProviderStatus;
   status: CloudProjectsStatus;
+  manageStorageRef: RefObject<HTMLButtonElement>;
   onManageStorage: () => void;
   onOpenRow: (row: CloudProjectRow) => Promise<void>;
   onReconnect: () => Promise<void>;
@@ -512,7 +635,10 @@ function CloudProjectsSection({
     // nothing.
     count: rows.length
   });
-  const headsUnavailable = shouldWarnSyncHeadsUnavailable({ status, syncHeads });
+  const headsUnavailable = shouldWarnSyncHeadsUnavailable({
+    status,
+    syncHeads
+  });
 
   return (
     <section className="project-manager-cloud">
@@ -524,12 +650,13 @@ function CloudProjectsSection({
           <h3 className="project-manager-cloud-heading">{section.heading}</h3>
           {providerStatus === "connected" ? (
             <Button
+              ref={manageStorageRef}
               className="project-manager-cloud-inline-action"
               size="sm"
               variant="ghost"
               onClick={onManageStorage}
-              onFocus={preloadCloudStorageDialog}
-              onPointerEnter={preloadCloudStorageDialog}
+              onFocus={preloadCloudStoragePanel}
+              onPointerEnter={preloadCloudStoragePanel}
             >
               Manage storage
             </Button>
@@ -568,9 +695,7 @@ function CloudProjectsSection({
                 <div className="project-manager-cloud-summary">
                   <span className="project-manager-title">
                     {row.title}
-                    {row.tag ? (
-                      <span className="project-manager-cloud-tag">{row.tag}</span>
-                    ) : null}
+                    {row.tag ? <span className="project-manager-cloud-tag">{row.tag}</span> : null}
                   </span>
                   <span className="project-manager-meta">{row.meta}</span>
                 </div>

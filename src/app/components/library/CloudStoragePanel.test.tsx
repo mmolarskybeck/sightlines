@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StorageFile, StorageInventory } from "../../cloud/provider";
 import { planBackupTrim } from "../../cloud/storagePlan";
 import { useAppStore } from "../../store";
-import { CloudStorageDialog } from "./CloudStorageDialog";
+import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
+import { CloudStoragePanel } from "./CloudStoragePanel";
 
 // Same stand-in as SettingsDialog.test.tsx: Radix Select inside a Radix Dialog
 // fights over focus in jsdom only. Keep the roles and onValueChange contract.
@@ -122,6 +123,9 @@ function seed(overrides: Record<string, unknown> = {}) {
     refreshCloudStorage: vi.fn().mockResolvedValue(undefined),
     applyBackupTrim: vi.fn().mockResolvedValue(null),
     removeCloudShare: vi.fn().mockResolvedValue(null),
+    removeCloudProject: vi.fn().mockResolvedValue(null),
+    turnOffCloudSync: vi.fn().mockResolvedValue(undefined),
+    resetCloudStorage: vi.fn().mockResolvedValue(null),
     clearCloudStorageResult: vi.fn(),
     connectCloudBackup: vi.fn().mockResolvedValue(undefined)
   };
@@ -132,21 +136,24 @@ function seed(overrides: Record<string, unknown> = {}) {
     cloudStorageSettings: null,
     cloudStorageBusy: null,
     cloudStorageLastResult: null,
+    cloudStorageSyncedIds: [],
     ...actions,
     ...overrides
   });
+  // Hosted the way ProjectManager hosts it: inside the dialog, under its title.
   render(
-    <CloudStorageDialog
-      localProjects={[{ id: PROJECT_ID, title: "Winter Show (local)" }]}
-      open
-      onOpenChange={vi.fn()}
-    />
+    <Dialog open>
+      <DialogContent>
+        <DialogTitle>Manage Dropbox storage</DialogTitle>
+        <CloudStoragePanel localProjects={[{ id: PROJECT_ID, title: "Winter Show (local)" }]} />
+      </DialogContent>
+    </Dialog>
   );
   return actions;
 }
 
-describe("CloudStorageDialog", () => {
-  it("refreshes on open and shows space used plus the Sightlines total", () => {
+describe("CloudStoragePanel", () => {
+  it("refreshes on mount and shows space used plus the Sightlines total", () => {
     const actions = seed();
     expect(actions.clearCloudStorageResult).toHaveBeenCalledTimes(1);
     expect(actions.refreshCloudStorage).toHaveBeenCalledTimes(1);
@@ -163,9 +170,13 @@ describe("CloudStorageDialog", () => {
     const list = screen.getByRole("list", { name: "Stored projects" });
     expect(within(list).getByText("Winter Show")).toBeInTheDocument();
     expect(within(list).getByText("On this device")).toBeInTheDocument();
+    // Figures are separate no-wrap spans, so match the meta line's full text.
     expect(
       within(list).getByText(
-        "11.0 MB · Synced copy 3.0 MB · 6 backups, 6.0 MB · 1 shared link, 2.0 MB"
+        (_, element) =>
+          element?.classList.contains("project-manager-meta") === true &&
+          element.textContent ===
+            "11.0 MB · Synced copy 3.0 MB · 6 backups, 6.0 MB · 1 shared link, 2.0 MB"
       )
     ).toBeInTheDocument();
     // A head-only project with no local counterpart.
@@ -249,6 +260,91 @@ describe("CloudStorageDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: `Remove shared link ${label}` }));
     fireEvent.click(screen.getByRole("button", { name: "Remove link" }));
     expect(actions.removeCloudShare).toHaveBeenCalledWith(SHARE);
+  });
+
+  it("offers removal only for a project that is not on this device", () => {
+    seed();
+    expect(
+      screen.queryByRole("button", { name: "Remove Winter Show (local) from Dropbox" })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Remove Winter Show/ })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove Synced project deadbeef from Dropbox" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("To remove a project that’s on this device, delete it from Projects first.")
+    ).toBeInTheDocument();
+  });
+
+  it("confirms what removal deletes, with shared links opt-in", () => {
+    const local = { id: "other-project", title: "Elsewhere" };
+    const actions = seed();
+    cleanup();
+    render(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>Manage Dropbox storage</DialogTitle>
+          <CloudStoragePanel localProjects={[local]} />
+        </DialogContent>
+      </Dialog>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Winter Show from Dropbox" }));
+    const confirm = screen.getByRole("group", { name: "Remove Winter Show from Dropbox" });
+    // 6 × 1 MB backups + 3 MB synced copy; the 2 MB share is opt-in.
+    expect(confirm).toHaveTextContent("Deletes its synced copy and 6 backups (9.0 MB).");
+    const checkbox = within(confirm).getByRole("checkbox");
+    expect(checkbox).not.toBeChecked();
+
+    fireEvent.click(checkbox);
+    expect(confirm).toHaveTextContent(
+      "Deletes its synced copy, 6 backups and 1 shared link (11.0 MB)."
+    );
+    fireEvent.click(within(confirm).getByRole("button", { name: "Remove from Dropbox" }));
+    expect(actions.removeCloudProject).toHaveBeenCalledWith(INVENTORY.groups[0], {
+      includeShares: true,
+      title: "Winter Show"
+    });
+  });
+
+  it("offers Turn off sync for an on-device project this device syncs", () => {
+    const actions = seed({ cloudStorageSyncedIds: [PROJECT_ID] });
+    fireEvent.click(screen.getByRole("button", { name: "Turn off sync for Winter Show" }));
+    expect(actions.turnOffCloudSync).toHaveBeenCalledWith(PROJECT_ID);
+  });
+
+  it("reports a project removal", () => {
+    seed({
+      cloudStorageLastResult: {
+        kind: "project",
+        removedCount: 3,
+        removedBytes: 5_600_000,
+        skippedCount: 0,
+        failedCount: 0,
+        settingSaved: true,
+        title: "Old Show"
+      }
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Removed “Old Show” from Dropbox (5.6 MB).");
+  });
+
+  it("resets only after DELETE is typed", () => {
+    const actions = seed();
+    fireEvent.click(screen.getByRole("button", { name: "Delete everything…" }));
+    const confirm = screen.getByRole("group", {
+      name: "Delete everything Sightlines stores in Dropbox"
+    });
+    expect(confirm).toHaveTextContent(
+      "Your projects on this device and your other devices stay exactly as they are."
+    );
+    const go = within(confirm).getByRole("button", { name: "Delete everything from Dropbox" });
+    expect(go).toBeDisabled();
+    fireEvent.change(within(confirm).getByRole("textbox"), { target: { value: "delete" } });
+    expect(go).toBeDisabled();
+    fireEvent.change(within(confirm).getByRole("textbox"), { target: { value: "DELETE" } });
+    expect(go).toBeEnabled();
+    fireEvent.click(go);
+    expect(actions.resetCloudStorage).toHaveBeenCalledTimes(1);
   });
 
   it("asks to reconnect when the grant lapsed", () => {

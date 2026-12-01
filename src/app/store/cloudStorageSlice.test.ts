@@ -75,6 +75,8 @@ const INVENTORY = inventory(BACKUPS);
 type Calls = {
   inventoryReads: number;
   deletes: Array<Array<{ path: string; rev: string | null }>>;
+  deleteOptions: Array<{ allowSyncHeads?: boolean } | undefined>;
+  folderDeletes: string[][];
   settingsWrites: StorageSettings[];
   order: string[];
 };
@@ -83,7 +85,14 @@ function makeProvider(
   overrides: Partial<CloudBackupProvider> = {},
   status: "connected" | "disconnected" = "connected"
 ): CloudBackupProvider & { calls: Calls } {
-  const calls: Calls = { inventoryReads: 0, deletes: [], settingsWrites: [], order: [] };
+  const calls: Calls = {
+    inventoryReads: 0,
+    deletes: [],
+    deleteOptions: [],
+    folderDeletes: [],
+    settingsWrites: [],
+    order: []
+  };
   const base = makeFakeCloudBackupProvider({
     getStatus: () => status,
     async getStorageInventory() {
@@ -102,10 +111,16 @@ function makeProvider(
       calls.order.push("inventory");
       return base.getStorageInventory();
     },
-    async deleteStorageFiles(files) {
+    async deleteStorageFiles(files, options) {
       calls.deletes.push(files);
+      calls.deleteOptions.push(options);
       calls.order.push("delete");
-      return base.deleteStorageFiles(files);
+      return base.deleteStorageFiles(files, options);
+    },
+    async deleteEmptyStorageFolders(paths) {
+      calls.folderDeletes.push(paths);
+      calls.order.push("delete-folders");
+      return base.deleteEmptyStorageFolders(paths);
     },
     async writeStorageSettings(settings) {
       calls.settingsWrites.push(settings);
@@ -174,7 +189,6 @@ describe("cloudStorageSlice", () => {
       await store.getState().refreshCloudStorage();
       expect(store.getState().cloudStorageStatus).toBe("loaded");
       expect(store.getState().cloudStorage).toEqual(INVENTORY);
-      expect(store.getState().cloudStorageSettings).toBeNull();
     });
 
     it("flips to reauth-required on a lapsed grant", async () => {
@@ -424,6 +438,165 @@ describe("cloudStorageSlice", () => {
       );
       const result = await store.getState().removeCloudShare(SHARE);
       expect(result).toMatchObject({ removedCount: 0, failedCount: 1 });
+    });
+  });
+
+  describe("removeCloudProject", () => {
+    const GROUP = INVENTORY.groups[0];
+    const PROJECT_FILES = [HEAD, ...BACKUPS];
+
+    it("deletes the synced copy and backups (not shares), then their emptied folders", async () => {
+      const provider = makeProvider();
+      const store = await bootStore(provider);
+
+      const result = await store
+        .getState()
+        .removeCloudProject(GROUP, { includeShares: false, title: "Winter Show" });
+
+      expect(provider.calls.deletes).toEqual([
+        PROJECT_FILES.map((file) => ({ path: file.path, rev: file.rev }))
+      ]);
+      expect(provider.calls.deleteOptions).toEqual([{ allowSyncHeads: true }]);
+      expect(provider.calls.folderDeletes).toEqual([
+        [FOLDER, "/projects/1a2b3c4d-1111-2222-3333-444455556666"]
+      ]);
+      expect(result).toEqual({
+        kind: "project",
+        removedCount: 6,
+        removedBytes: PROJECT_FILES.reduce((sum, file) => sum + file.sizeBytes, 0),
+        skippedCount: 0,
+        failedCount: 0,
+        settingSaved: true,
+        title: "Winter Show"
+      });
+      // Re-checked against a fresh listing first, refreshed afterwards.
+      expect(provider.calls.order).toEqual([
+        "inventory",
+        "delete",
+        "delete-folders",
+        "inventory"
+      ]);
+    });
+
+    it("includes shared links and their folder only when asked", async () => {
+      const provider = makeProvider();
+      const store = await bootStore(provider);
+      await store.getState().removeCloudProject(GROUP, { includeShares: true, title: "Winter Show" });
+      expect(provider.calls.deletes[0]).toContainEqual({ path: SHARE.path, rev: SHARE.rev });
+      expect(provider.calls.folderDeletes[0]).toContain("/shares/Winter Show — 1a2b3c4d");
+    });
+
+    it("leaves a file whose rev changed since the preview", async () => {
+      const changedHead = { ...HEAD, rev: "head-rev-2" };
+      const provider = makeProvider({
+        async getStorageInventory() {
+          const fresh = inventory(BACKUPS);
+          fresh.groups[0] = { ...fresh.groups[0], head: changedHead };
+          return fresh;
+        }
+      });
+      const store = await bootStore(provider);
+      const result = await store
+        .getState()
+        .removeCloudProject(GROUP, { includeShares: false, title: "Winter Show" });
+      expect(provider.calls.deletes[0].map((file) => file.path)).not.toContain(HEAD.path);
+      expect(result).toMatchObject({ removedCount: 5, skippedCount: 1 });
+    });
+
+    it("refuses a project that is on this device", async () => {
+      const repo = testStore.projectRepository;
+      const list = repo.list.bind(repo);
+      repo.list = async () => [
+        ...(await list()),
+        { id: GROUP.projectId!, title: "Winter Show" } as Awaited<ReturnType<typeof list>>[number]
+      ];
+      const provider = makeProvider();
+      const store = await bootStore(provider);
+      const result = await store
+        .getState()
+        .removeCloudProject(GROUP, { includeShares: true, title: "Winter Show" });
+      expect(provider.calls.deletes).toEqual([]);
+      expect(result).toMatchObject({ removedCount: 0, failedCount: 7 });
+    });
+  });
+
+  describe("turnOffCloudSync", () => {
+    it("drops this device's sync record for a project that is not open", async () => {
+      const store = await bootStore(makeProvider());
+      const projectId = "1a2b3c4d-1111-2222-3333-444455556666";
+      await testStore.syncMetaRepository.put({
+        projectId,
+        provider: "dropbox",
+        accountId: "acct",
+        remotePath: HEAD.path,
+        lastAcceptedRev: "head-rev",
+        fingerprintAtRev: "fp",
+        lastPullAtIso: null,
+        lastPushAtIso: null,
+        protocolVersion: 1,
+        paused: false
+      });
+      await store.getState().refreshCloudStorage();
+      expect(store.getState().cloudStorageSyncedIds).toEqual([projectId]);
+
+      await store.getState().turnOffCloudSync(projectId);
+
+      expect(await testStore.syncMetaRepository.get(projectId)).toBeUndefined();
+      expect(store.getState().cloudStorageSyncedIds).toEqual([]);
+      expect(store.getState().cloudStorageBusy).toBeNull();
+    });
+  });
+
+  describe("resetCloudStorage", () => {
+    it("deletes everything, turns off sync on this device, and reports the bytes", async () => {
+      const provider = makeProvider();
+      const store = await bootStore(provider);
+      await testStore.syncMetaRepository.put({
+        projectId: "some-project",
+        provider: "dropbox",
+        accountId: "acct",
+        remotePath: "/projects/some-project/current.sightlines",
+        lastAcceptedRev: "r",
+        fingerprintAtRev: "fp",
+        lastPullAtIso: null,
+        lastPushAtIso: null,
+        protocolVersion: 1,
+        paused: false
+      });
+      await store.getState().refreshCloudStorage();
+      const localBefore = await testStore.projectRepository.list();
+
+      const result = await store.getState().resetCloudStorage();
+
+      expect(result).toMatchObject({ kind: "reset", failedCount: 0, removedCount: 5 });
+      expect(result?.removedBytes).toBeGreaterThan(0);
+      expect(await testStore.syncMetaRepository.list()).toEqual([]);
+      // Local projects are never part of a reset.
+      expect(await testStore.projectRepository.list()).toEqual(localBefore);
+    });
+
+    it("leaves sync on when the synced copies could not be deleted", async () => {
+      const provider = makeProvider({
+        async deleteAllStorage() {
+          return [{ path: "/projects", outcome: "failed" as const, errorKind: "transient" as const }];
+        }
+      });
+      const store = await bootStore(provider);
+      await testStore.syncMetaRepository.put({
+        projectId: "some-project",
+        provider: "dropbox",
+        accountId: "acct",
+        remotePath: "/projects/some-project/current.sightlines",
+        lastAcceptedRev: "r",
+        fingerprintAtRev: "fp",
+        lastPullAtIso: null,
+        lastPushAtIso: null,
+        protocolVersion: 1,
+        paused: false
+      });
+      const result = await store.getState().resetCloudStorage();
+      expect(result).toMatchObject({ failedCount: 1, failedPaths: ["/projects"] });
+      expect(await testStore.syncMetaRepository.list()).toHaveLength(1);
     });
   });
 

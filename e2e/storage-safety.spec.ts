@@ -1075,7 +1075,10 @@ test.describe("Dropbox storage manager", () => {
 
     await page.getByRole("button", { name: "Manage projects" }).click();
     await page.getByRole("button", { name: "Manage storage" }).click();
-    const dialog = page.getByRole("dialog", { name: "Dropbox storage" });
+    // The storage screen replaces the project list inside the same dialog.
+    const dialog = page.getByRole("dialog", { name: "Manage Dropbox storage" });
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await expect(dialog.getByRole("button", { name: "Back to Projects" })).toBeFocused();
 
     await expect(dialog.getByText("1.90 GB of 2.15 GB used")).toBeVisible();
     const rows = dialog.getByRole("list", { name: "Stored projects" });
@@ -1100,5 +1103,138 @@ test.describe("Dropbox storage manager", () => {
     expect(savedSettings).toMatchObject({ version: 1, backupsPerProject: 2 });
     // The refreshed inventory now sits within the saved limit.
     await expect(dialog.getByText("Every project is within this limit.")).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Back to Projects" }).click();
+    const projects = page.getByRole("dialog", { name: "Projects" });
+    await expect(projects.getByRole("button", { name: "Manage storage" })).toBeFocused();
+  });
+
+  test("removes a project that isn't on this device, keeping its shared link unless asked", async ({
+    page,
+    consoleGuard
+  }) => {
+    consoleGuard.allow(/Failed to load resource.*409/);
+    const OLD_ID = "bbbbbbbb-1111-4222-8333-444444444444";
+    const OLD_FOLDER = "/backups/Old Show — bbbbbbbb";
+    const backupFile = file(`${OLD_FOLDER}/Old Show 2026-10-01T10-00-00-000Z.sightlines`, 5 * MB, "2026-10-01T10:00:00Z", "rev-old-backup");
+    const head = file(`/projects/${OLD_ID}/current.sightlines`, 2 * MB, "2026-10-02T10:00:00Z", "rev-old-head");
+    const share = file("/shares/Old Show — bbbbbbbb/Old Show 2026-10-03T10-00-00-000Z.sightlines", 3 * MB, "2026-10-03T10:00:00Z", "rev-old-share");
+    let remaining = [backupFile, head, share];
+    const deleted: Array<{ path: string; parent_rev?: string }> = [];
+
+    await installDropboxRoutes(page);
+    await page.route("https://api.dropboxapi.com/2/files/list_folder", async (route) => {
+      const { path } = route.request().postDataJSON() as { path: string };
+      const entries = remaining.filter((entry) =>
+        path === "" ? true : entry.path_lower.startsWith(`${path.toLowerCase()}/`)
+      );
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ entries, has_more: false, cursor: "" })
+      });
+    });
+    await page.route("https://api.dropboxapi.com/2/users/get_space_usage", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ used: 500 * MB, allocation: { ".tag": "individual", allocated: 2_147_483_648 } })
+      })
+    );
+    await page.route("https://api.dropboxapi.com/2/files/delete_v2", async (route) => {
+      const body = route.request().postDataJSON() as { path: string; parent_rev?: string };
+      deleted.push(body);
+      remaining = remaining.filter((entry) => entry.path_lower !== body.path.toLowerCase());
+      await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    });
+    await page.route("https://content.dropboxapi.com/2/files/download", (route) =>
+      route.fulfill({ status: 409, contentType: "text/plain", body: "path/not_found/" })
+    );
+    await seedDropboxAuth(page);
+    await gotoApp(page);
+
+    await page.getByRole("button", { name: "Manage projects" }).click();
+    await page.getByRole("button", { name: "Manage storage" }).click();
+    const dialog = page.getByRole("dialog", { name: "Manage Dropbox storage" });
+    await dialog.getByRole("button", { name: "Remove Old Show from Dropbox" }).click();
+
+    const confirm = dialog.getByRole("group", { name: "Remove Old Show from Dropbox" });
+    await expect(confirm).toContainText("Deletes its synced copy and 1 backup (7.0 MB).");
+    await expect(confirm.getByRole("checkbox")).not.toBeChecked();
+    await confirm.getByRole("button", { name: "Remove from Dropbox" }).click();
+
+    await expect(
+      dialog.getByRole("status").filter({ hasText: "Removed “Old Show” from Dropbox (7.0 MB)." })
+    ).toBeVisible();
+    // The head and backup, each conditional on the previewed rev; then the two
+    // emptied folders. The shared link (not opted in) and its folder stay.
+    expect(deleted).toEqual([
+      { path: head.path_display, parent_rev: "rev-old-head" },
+      { path: backupFile.path_display, parent_rev: "rev-old-backup" },
+      { path: OLD_FOLDER },
+      { path: `/projects/${OLD_ID}` }
+    ]);
+    expect(remaining).toEqual([share]);
+  });
+
+  test("danger zone deletes every app folder only after DELETE is typed", async ({
+    page,
+    consoleGuard
+  }) => {
+    consoleGuard.allow(/Failed to load resource.*409/);
+    const head = file(`/projects/${HEAD_ID}/current.sightlines`, 2 * MB, "2026-11-05T10:00:00Z", "rev-head");
+    const backupFile = file(`${FOLDER}/Show A 2026-11-01T10-00-00-000Z.sightlines`, 30 * MB, "2026-11-01T10:00:00Z", "rev-b");
+    const blob = file(`/blobs/${"a".repeat(64)}`, 4 * MB, "2026-11-05T10:00:00Z", "rev-blob");
+    let remaining = [head, backupFile, blob];
+    const deleted: string[] = [];
+
+    await installDropboxRoutes(page);
+    await page.route("https://api.dropboxapi.com/2/files/list_folder", async (route) => {
+      const { path } = route.request().postDataJSON() as { path: string };
+      const entries = remaining.filter((entry) =>
+        path === "" ? true : entry.path_lower.startsWith(`${path.toLowerCase()}/`)
+      );
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ entries, has_more: false, cursor: "" })
+      });
+    });
+    await page.route("https://api.dropboxapi.com/2/users/get_space_usage", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ used: 500 * MB, allocation: { ".tag": "individual", allocated: 2_147_483_648 } })
+      })
+    );
+    await page.route("https://api.dropboxapi.com/2/files/delete_v2", async (route) => {
+      const { path } = route.request().postDataJSON() as { path: string };
+      deleted.push(path);
+      remaining = remaining.filter((entry) => !entry.path_lower.startsWith(`${path.toLowerCase()}/`));
+      await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    });
+    await page.route("https://content.dropboxapi.com/2/files/download", (route) =>
+      route.fulfill({ status: 409, contentType: "text/plain", body: "path/not_found/" })
+    );
+    await seedDropboxAuth(page);
+    await gotoApp(page);
+
+    await page.getByRole("button", { name: "Manage projects" }).click();
+    await page.getByRole("button", { name: "Manage storage" }).click();
+    const dialog = page.getByRole("dialog", { name: "Manage Dropbox storage" });
+    await dialog.getByRole("button", { name: "Delete everything…" }).click();
+    const confirm = dialog.getByRole("group", { name: "Delete everything Sightlines stores in Dropbox" });
+    const go = confirm.getByRole("button", { name: "Delete everything from Dropbox" });
+    await expect(go).toBeDisabled();
+    await expect(confirm.getByRole("textbox")).toBeFocused();
+    await confirm.getByRole("textbox").fill("DELETE");
+    await go.click();
+
+    await expect(
+      dialog.getByRole("status").filter({ hasText: "Deleted everything Sightlines stored in your Dropbox (36.0 MB). Sync is off on this device." })
+    ).toBeVisible();
+    expect(deleted).toEqual(["/projects", "/shares", "/backups", "/blobs", "/settings"]);
+    expect(remaining).toEqual([]);
+    await expect(dialog.getByText("Sightlines hasn't stored anything in this Dropbox yet.")).toBeVisible();
   });
 });

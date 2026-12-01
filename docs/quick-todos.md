@@ -30,6 +30,7 @@ The top three items from this pass (unit hints, non-drag placement, clearing the
 
 * Bulk edit of projects in the project manager.
 * Preview image per project row (overhead 3D or plan-view thumbnail).
+* Turn sync back on for many projects at once. Sync is enabled one open project at a time, so after a Dropbox storage reset (which turns sync off on this device) each project has to be re-enabled by hand. Options: a "Sync again" list in the reset result, or a "sync all my projects" setting; either needs enabling sync for a project that isn't open.
 
 ## Display types and floor objects (deferred from the 2026-08-28 feedback round)
 

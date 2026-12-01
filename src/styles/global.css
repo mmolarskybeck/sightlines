@@ -1803,12 +1803,38 @@ fieldset.export-checklist-body:disabled {
   gap: var(--space-8);
 }
 
-/* Dropbox storage dialog (opened from "Projects in Dropbox"). Same square rows
-   as the project manager; the body is the one scroll region under a pinned
-   title. */
-.cloud-storage-dialog {
-  --dialog-width: 580px;
-  max-height: min(680px, calc(100dvh - 32px));
+/* A dialog sub-view's header (project manager → Dropbox storage): a back
+   button mirrors the close button, same size and inset, on the left edge, and
+   the title follows it. Compound selector: .dialog-header is defined later. */
+.dialog-header.dialog-header-with-back {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding-top: var(--space-14);
+  padding-left: var(--space-14);
+}
+
+.dialog-back {
+  display: grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-fill);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.dialog-back:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.dialog-back:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 /* Loading / failed-to-load shell for a dialog whose code is fetched on first
@@ -1840,8 +1866,16 @@ p.deferred-dialog-state {
 }
 
 .cloud-storage-updating {
+  flex: none;
   color: var(--subtle);
   font-size: var(--type-xs);
+}
+
+.cloud-storage-usage-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
 }
 
 .cloud-storage-body {
@@ -1886,39 +1920,97 @@ p.deferred-dialog-state {
   color: var(--muted);
 }
 
+/* Type ladder for this panel, largest first: dialog title → section heading
+   (md, semibold, ink) → usage figure and setting label (sm) → helper, status,
+   and row meta (xs, muted). A hairline opens each headed section so it is
+   unambiguous which section a line of text belongs to. */
 .cloud-storage-section {
   display: grid;
   gap: var(--space-8);
 }
 
+.cloud-storage-section.is-divided {
+  gap: var(--space-12);
+  padding-top: var(--space-20);
+  border-top: 1px solid var(--line);
+}
+
 .cloud-storage-heading {
   margin: 0;
-  color: var(--muted);
-  font-size: var(--type-xs);
-  font-weight: var(--weight-medium);
+  color: var(--ink);
+  font-size: var(--type-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-ui);
 }
 
-.cloud-storage-field {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-
-.cloud-storage-label {
+.cloud-storage-usage {
+  margin: 0;
   color: var(--ink);
   font-size: var(--type-sm);
   font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
 }
 
-.cloud-storage-select {
-  width: 200px;
+.cloud-storage-setting {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-24);
+}
+
+.cloud-storage-setting-text {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 44ch;
+}
+
+/* A setting's name, not a heading: body size at regular weight, so it can't
+   be mistaken for a sub-head of the section title above it. */
+.cloud-storage-label {
+  color: var(--ink);
+  font-size: var(--type-sm);
+  font-weight: var(--weight-regular);
+}
+
+/* The setting's current outcome, tied to it by the check rather than read as
+   a caption for the list below. */
+.cloud-storage-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-xs);
+}
+
+.cloud-storage-status svg {
+  flex: none;
+  color: var(--primary);
+}
+
+/* Sized to its value, at the body's type size, flush with the column's right
+   edge: .select-trigger (later, unlayered) sets `font: inherit` and beats the
+   trigger's Tailwind type utilities, hence the compound selector. */
+.select-trigger.cloud-storage-select {
+  flex: none;
+  width: auto;
+  height: 20px;
+  padding-inline: 0;
+  font-size: var(--type-sm);
+  font-weight: var(--weight-medium);
 }
 
 .cloud-storage-action-row {
   display: grid;
   gap: var(--space-8);
   justify-items: start;
+}
+
+/* Storage rows are read-only facts, not hover targets: drop the project
+   manager's inline inset so titles align with the section headings. */
+.cloud-storage-group .project-manager-cloud-summary {
+  padding-inline: 0;
 }
 
 .cloud-storage-list,
@@ -1928,7 +2020,7 @@ p.deferred-dialog-state {
 }
 
 .cloud-storage-shares {
-  padding: 0 var(--space-10) var(--space-8) var(--space-24);
+  padding: 0 0 var(--space-8) var(--space-24);
 }
 
 .cloud-storage-share {
@@ -1962,6 +2054,123 @@ p.deferred-dialog-state {
   display: grid;
   gap: var(--space-6);
   padding: var(--space-6) 0;
+}
+
+.cloud-storage-nowrap {
+  white-space: nowrap;
+}
+
+/* Danger zone: the one boxed section, outlined in the danger ink so the
+   reset can't be mistaken for routine cleanup. Replaces the hairline divider
+   the other sections use; the extra top margin keeps the body's rhythm. */
+.cloud-storage-section.cloud-storage-danger {
+  gap: var(--space-12);
+  margin-top: var(--space-8);
+  padding: var(--space-16);
+  border: 1px solid color-mix(in oklch, var(--destructive) 45%, var(--bg));
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklch, var(--destructive) 3%, var(--bg));
+}
+
+.cloud-storage-danger .cloud-storage-heading {
+  color: var(--destructive);
+}
+
+/* The reset confirm sits flat in the danger box (no nested card): title,
+   consequences, then the typed gate and its actions on one line. */
+.cloud-storage-danger-confirm {
+  display: grid;
+  gap: var(--space-10);
+  margin: 0;
+}
+
+.cloud-storage-danger-confirm .cloud-storage-typed-confirm {
+  margin-top: var(--space-4);
+}
+
+.cloud-storage-confirm-note {
+  margin: 0;
+  color: var(--destructive);
+  font-size: var(--type-xs);
+  font-weight: var(--weight-medium);
+}
+
+.cloud-storage-typed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.cloud-storage-typed-input {
+  width: 128px;
+  letter-spacing: 0.04em;
+}
+
+.cloud-storage-heading-block {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* A destructive verb kept quiet until asked: ghost, with the danger ink. */
+.cloud-storage-remove {
+  color: var(--destructive);
+}
+
+/* Whole-project removal confirm: a tinted block under its row so it reads as
+   belonging to that project, not to the list. */
+.cloud-storage-project-confirm {
+  display: grid;
+  gap: var(--space-8);
+  margin: var(--space-2) 0 var(--space-8);
+  padding: var(--space-12);
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklch, var(--destructive) 5%, var(--bg));
+}
+
+.cloud-storage-confirm-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--type-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.cloud-storage-consequences {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding-left: var(--space-16);
+  list-style: disc;
+  color: var(--muted);
+  font-size: var(--type-xs);
+  line-height: var(--leading-copy);
+}
+
+.cloud-storage-typed-confirm {
+  display: grid;
+  gap: var(--space-6);
+  color: var(--ink);
+  font-size: var(--type-xs);
+}
+
+.cloud-storage-typed-confirm strong {
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+}
+
+.cloud-storage-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  color: var(--ink);
+  font-size: var(--type-xs);
+  line-height: var(--leading-copy);
+  cursor: pointer;
+}
+
+.cloud-storage-checkbox .checkbox-control {
+  flex: none;
+  margin-top: 2px;
 }
 
 .cloud-storage-confirm-actions {
