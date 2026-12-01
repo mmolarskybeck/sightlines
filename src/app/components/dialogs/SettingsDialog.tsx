@@ -6,11 +6,8 @@ import {
 } from "../../hooks/useStoragePersistence";
 import { CloudCheckIcon } from "@phosphor-icons/react/dist/csr/CloudCheck";
 import { CloudWarningIcon } from "@phosphor-icons/react/dist/csr/CloudWarning";
-import {
-  formatBackupRelativeTime
-} from "../../cloud/cloudBackupCopy";
 import type { CloudBackupProviderStatus } from "../../cloud/provider";
-import type { CloudBackupUploadStatus } from "../../store/cloudBackupSlice";
+import { clearSyncAfterConnect } from "../../hooks/useDropboxSyncOnOpen";
 import { useLinkedSyncMeta } from "../../hooks/useSyncLink";
 import { usePrivacyPreferences } from "../../telemetry/privacyPreferences";
 import { useAppStore } from "../../store";
@@ -90,13 +87,17 @@ export function SettingsDialog({
     (state) => state.cloudBackupProviderStatus
   );
   const cloudBackupAccountLabel = useAppStore((state) => state.cloudBackupAccountLabel);
-  const cloudBackupStatus = useAppStore((state) => state.cloudBackupStatus);
-  const lastCloudBackupAt = useAppStore((state) => state.lastCloudBackupAt);
   const connectCloudBackup = useAppStore((state) => state.connectCloudBackup);
   const disconnectCloudBackup = useAppStore((state) => state.disconnectCloudBackup);
-  const runCloudBackupNow = useAppStore((state) => state.runCloudBackupNow);
+  const enableProjectSync = useAppStore((state) => state.enableProjectSync);
   const disableProjectSync = useAppStore((state) => state.disableProjectSync);
+  const syncStatus = useAppStore((state) => state.syncStatus);
   const syncMeta = useLinkedSyncMeta();
+  // An enable is in flight while the project is not linked yet but a round trip
+  // owns the status — the switch shows the intent and waits for the head.
+  const syncEnabling =
+    syncMeta === null &&
+    (syncStatus === "checking" || syncStatus === "pushing" || syncStatus === "pulling");
   // The privacy store is a useSyncExternalStore over a module singleton, so
   // reading it here and in App's consent notice is one source, two readers.
   const { preferences: privacyPreferences, setPreferences: setPrivacyPreferences } =
@@ -219,38 +220,36 @@ export function SettingsDialog({
               {cloudBackupConfigured ? (
                 <CloudBackupBlock
                   status={cloudBackupProviderStatus}
-                  uploadStatus={cloudBackupStatus}
                   accountLabel={cloudBackupAccountLabel}
-                  lastCloudBackupAt={lastCloudBackupAt}
-                  onConnect={connectCloudBackup}
+                  onConnect={() => {
+                    // Plain account connect from Settings must not inherit a
+                    // cancelled "Turn on sync" intent from the status popover.
+                    clearSyncAfterConnect();
+                    return connectCloudBackup();
+                  }}
                   onDisconnect={disconnectCloudBackup}
-                  onRunBackup={runCloudBackupNow}
                 />
               ) : null}
 
-              {/* Turning sync OFF lives here, not in the status popover: the
-                  popover is a glance at where the project stands, and an
-                  unlink is a settled decision made deliberately. Only shown
-                  once this project is actually linked — there is nothing to
-                  turn off otherwise (turning it ON is the popover's row). */}
-              {syncMeta ? (
-                <div className="settings-action-row">
-                  <div className="settings-action-text">
-                    <strong className="settings-action-title">On your other devices</strong>
-                    <p className="settings-action-desc">
-                      This project stays in step with the copy in your Dropbox. Turning it
-                      off leaves that copy in place for your other devices.
-                    </p>
-                  </div>
-                  <div className="settings-action-buttons">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void disableProjectSync()}
-                    >
-                      Turn off for this project
-                    </Button>
-                  </div>
+              {/* The project's one Dropbox switch, shown only while Dropbox is
+                  connected: disconnected, nothing syncs, and a switch still
+                  reading "on" was the confusing part. The link record itself
+                  survives a disconnect on purpose, so reconnecting the same
+                  account picks sync back up. Turning sync OFF lives here, not
+                  in the status popover: the popover is a glance at where the
+                  project stands, and an unlink is a settled decision. */}
+              {cloudBackupConfigured && cloudBackupProviderStatus === "connected" ? (
+                <div className="settings-switch-group">
+                  <SwitchRow
+                    checked={syncMeta !== null || syncEnabling}
+                    description={syncMeta ? SETTINGS_SYNC_ON_TEXT : SETTINGS_SYNC_OFF_TEXT}
+                    disabled={syncEnabling}
+                    id="settings-project-sync"
+                    label="Sync this project"
+                    onCheckedChange={(on) =>
+                      void (on ? enableProjectSync() : disableProjectSync())
+                    }
+                  />
                 </div>
               ) : null}
             </SettingsSection>
@@ -370,9 +369,15 @@ export function SettingsDialog({
   );
 }
 
+const SETTINGS_SYNC_OFF_TEXT =
+  "Keep this project stored in Dropbox. To open it on another device, connect the same Dropbox account in Sightlines there.";
+const SETTINGS_SYNC_ON_TEXT =
+  "Stored in your Dropbox and kept up to date on your other devices. Turning sync off leaves the Dropbox copy in place.";
+
 function SwitchRow({
   checked,
   description,
+  disabled = false,
   note,
   id,
   label,
@@ -380,6 +385,7 @@ function SwitchRow({
 }: {
   checked: boolean;
   description: string;
+  disabled?: boolean;
   note?: string;
   id: string;
   label: string;
@@ -396,6 +402,7 @@ function SwitchRow({
         aria-label={label}
         checked={checked}
         className="settings-switch"
+        disabled={disabled}
         id={id}
         onCheckedChange={onCheckedChange}
       />
@@ -403,34 +410,28 @@ function SwitchRow({
   );
 }
 
-// The "Cloud backup" block inside the Storage section. Three states, all inside
-// the existing settings chrome (no new dialog): disconnected → connect;
-// connected → a status row (account + last-backup time) with Back up now +
-// Disconnect; reauth → a caution note + reconnect. The account never receives a
-// copy of the work — the browser uploads straight to the user's own Dropbox,
-// said once here.
+// The "Dropbox" account block inside the Storage section. Three states, all
+// inside the existing settings chrome (no new dialog): disconnected → connect;
+// connected → the account + Disconnect; reauth → a caution note + reconnect.
+// Connecting uploads nothing by itself: a project goes to Dropbox only when
+// sync is turned on for it, or a link to it is shared (USER DECISION
+// 2026-12-01). The account never receives a copy of the work — the browser
+// talks straight to the user's own Dropbox, said once here.
 function CloudBackupBlock({
   status,
-  uploadStatus,
   accountLabel,
-  lastCloudBackupAt,
   onConnect,
-  onDisconnect,
-  onRunBackup
+  onDisconnect
 }: {
   status: CloudBackupProviderStatus;
-  uploadStatus: CloudBackupUploadStatus;
   accountLabel: string | null;
-  lastCloudBackupAt: string | null;
   onConnect: () => Promise<void>;
   onDisconnect: () => void;
-  onRunBackup: () => Promise<void>;
 }) {
-  const uploading = uploadStatus === "uploading";
   return (
     <div className="settings-action-row">
       <div className="settings-action-text">
-        <strong className="settings-action-title">Cloud backup</strong>
+        <strong className="settings-action-title">Dropbox</strong>
         {status === "connected" ? (
           <>
             <span className="settings-cloud-status-line">
@@ -438,38 +439,26 @@ function CloudBackupBlock({
               {accountLabel ? `Connected as ${accountLabel}` : "Connected"}
             </span>
             <p className="settings-action-note">
-              {lastCloudBackupAt
-                ? `Backed up ${formatBackupRelativeTime(lastCloudBackupAt)} · Backs up automatically.`
-                : "Waiting for the first backup. Backs up automatically."}
+              A project goes to Dropbox only when you turn on sync for it or share a link.
             </p>
           </>
         ) : status === "reauthorization-required" ? (
           <span className="settings-cloud-status-line settings-cloud-status-caution">
             <CloudWarningIcon aria-hidden="true" size={14} />
-            Dropbox access expired. Backups are paused.
+            Dropbox access expired. Sync is paused.
           </span>
         ) : (
           <p className="settings-action-desc">
-            Backs up this project to your Dropbox automatically. Sightlines never
-            receives a copy.
+            Sync projects across your devices and share project links. Nothing goes to
+            Dropbox until you turn on sync for a project. Sightlines never receives a copy.
           </p>
         )}
       </div>
       <div className="settings-action-buttons">
         {status === "connected" ? (
-          <>
-            <Button
-              disabled={uploading}
-              size="sm"
-              variant="outline"
-              onClick={() => void onRunBackup()}
-            >
-              {uploading ? "Backing up…" : "Back up now"}
-            </Button>
-            <button className="settings-link" type="button" onClick={onDisconnect}>
-              Disconnect
-            </button>
-          </>
+          <button className="settings-link" type="button" onClick={onDisconnect}>
+            Disconnect
+          </button>
         ) : status === "reauthorization-required" ? (
           <Button size="sm" variant="outline" onClick={() => void onConnect()}>
             Reconnect Dropbox

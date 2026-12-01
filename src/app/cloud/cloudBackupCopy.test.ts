@@ -6,7 +6,6 @@ import {
   formatBackupRelativeTime,
   formatCloudProjectMeta,
   formatCloudProjectSyncMeta,
-  getCloudBackupMenuItem,
   getCloudProjectActionAriaLabel,
   getCloudProjectActionLabel,
   getCloudProjectOpenErrorMessage,
@@ -15,6 +14,9 @@ import {
   getDropboxRowState,
   getStatusBadgeDisplay,
   getStatusBadgeTooltip,
+  SYNC_OFF_TEXT,
+  SYNC_OFF_TITLE,
+  SYNC_TITLE,
   shouldWarnSyncHeadsUnavailable
 } from "./cloudBackupCopy";
 
@@ -39,8 +41,8 @@ describe("getStatusBadgeDisplay", () => {
     configured: true,
     providerStatus: "connected" as const,
     uploadStatus: "idle" as const,
-    pending: false,
-    lastCloudBackupAt: "2026-07-19T11:58:00Z"
+    syncLinked: true,
+    syncStatus: "synced" as const
   };
 
   it("puts a local save failure ahead of everything, with no glyph", () => {
@@ -62,12 +64,32 @@ describe("getStatusBadgeDisplay", () => {
     });
   });
 
-  it("surfaces an upload error as amber attention", () => {
+  it("surfaces a stuck sync as amber attention, including a failed enable", () => {
+    for (const syncLinked of [true, false]) {
+      for (const syncStatus of ["error", "conflict", "needs-review"] as const) {
+        expect(getStatusBadgeDisplay({ ...base, syncLinked, syncStatus })).toEqual({
+          tone: "attention",
+          label: "Sync issue",
+          cloud: "attention"
+        });
+      }
+    }
+  });
+
+  it("surfaces a failed recovery copy of a synced project as amber attention", () => {
     expect(getStatusBadgeDisplay({ ...base, uploadStatus: "error" })).toEqual({
       tone: "attention",
-      label: "Backup issue",
+      label: "Dropbox issue",
       cloud: "attention"
     });
+    expect(
+      getStatusBadgeDisplay({
+        ...base,
+        syncLinked: false,
+        syncStatus: "idle",
+        uploadStatus: "error"
+      })
+    ).toEqual({ tone: "saved", label: "Saved", cloud: "none" });
   });
 
   it("shows a local save in progress before an upload", () => {
@@ -76,15 +98,15 @@ describe("getStatusBadgeDisplay", () => {
     ).toEqual({ tone: "saving", label: "Saving", cloud: "none" });
   });
 
-  it("reuses the saving pulse while backing up", () => {
+  it("never pulses for a background recovery copy", () => {
     expect(getStatusBadgeDisplay({ ...base, uploadStatus: "uploading" })).toEqual({
-      tone: "backing-up",
-      label: "Backing up…",
-      cloud: "none"
+      tone: "saved",
+      label: "Saved",
+      cloud: "ok"
     });
   });
 
-  it("adds a cloud glyph to a settled, connected save", () => {
+  it("adds a cloud glyph only once a synced project is up to date", () => {
     expect(getStatusBadgeDisplay(base)).toEqual({
       tone: "saved",
       label: "Saved",
@@ -95,6 +117,12 @@ describe("getStatusBadgeDisplay", () => {
       label: "Not saved yet",
       cloud: "ok"
     });
+    for (const syncStatus of ["idle", "pending", "checking", "pushing", "pulling"] as const) {
+      expect(getStatusBadgeDisplay({ ...base, syncStatus })).toMatchObject({
+        tone: "saved",
+        cloud: "none"
+      });
+    }
   });
 
   it("never labels or explains an unwritten document as saved", () => {
@@ -104,34 +132,29 @@ describe("getStatusBadgeDisplay", () => {
     // state, and a healthy Dropbox row must not decorate it into one: the
     // hazard is a user closing the tab on the strength of this badge.
     for (const configured of [true, false]) {
-      for (const lastCloudBackupAt of ["2026-07-19T11:58:00Z", null]) {
+      for (const syncLinked of [true, false]) {
         const display = getStatusBadgeDisplay({
           ...base,
           saveState: "idle",
           configured,
-          lastCloudBackupAt
+          syncLinked
         });
         expect(display.tone).toBe("idle");
         expect(display.label).toBe("Not saved yet");
-        const tooltip = getStatusBadgeTooltip(display, configured);
+        const tooltip = getStatusBadgeTooltip(display, { connected: configured, syncLinked });
         expect(tooltip).toBe("Not saved on this device yet. Open for details.");
         expect(tooltip).not.toMatch(/Saved (automatically )?on this device/);
       }
     }
   });
 
-  it("does not show a completed cloud check before the first backup or while pending", () => {
-    expect(getStatusBadgeDisplay({ ...base, lastCloudBackupAt: null })).toMatchObject({
-      tone: "saved",
-      cloud: "none"
-    });
-    expect(getStatusBadgeDisplay({ ...base, pending: true })).toMatchObject({
-      tone: "saved",
-      cloud: "none"
-    });
+  it("shows no glyph for a project with sync off", () => {
+    expect(
+      getStatusBadgeDisplay({ ...base, syncLinked: false, syncStatus: "idle" })
+    ).toEqual({ tone: "saved", label: "Saved", cloud: "none" });
   });
 
-  it("keeps today's glyph-free behavior when unconfigured or disconnected", () => {
+  it("keeps the glyph-free behavior when unconfigured or disconnected", () => {
     expect(getStatusBadgeDisplay({ ...base, configured: false })).toEqual({
       tone: "saved",
       label: "Saved",
@@ -147,19 +170,34 @@ describe("getStatusBadgeDisplay", () => {
 
 describe("getStatusBadgeTooltip", () => {
   it("keeps the settled wording for every state that IS saved or failing", () => {
-    expect(getStatusBadgeTooltip({ tone: "error", cloud: "none" }, false)).toBe(
+    const off = { connected: false, syncLinked: false };
+    expect(getStatusBadgeTooltip({ tone: "error", cloud: "none" }, off)).toBe(
       "Your project could not be saved on this device. Open for details."
     );
-    expect(getStatusBadgeTooltip({ tone: "attention", cloud: "attention" }, true)).toBe(
-      "Saved on this device. Dropbox needs attention. Open for details."
+    expect(
+      getStatusBadgeTooltip(
+        { tone: "attention", cloud: "attention" },
+        { connected: true, syncLinked: true }
+      )
+    ).toBe("Saved on this device. Dropbox needs attention. Open for details.");
+    expect(
+      getStatusBadgeTooltip({ tone: "saved", cloud: "ok" }, { connected: true, syncLinked: true })
+    ).toBe("Saved automatically on this device and synced to Dropbox. Open for details.");
+    expect(
+      getStatusBadgeTooltip(
+        { tone: "saved", cloud: "none" },
+        { connected: true, syncLinked: true }
+      )
+    ).toBe("Saved automatically on this device. Sync is on for this project. Open for details.");
+    expect(
+      getStatusBadgeTooltip(
+        { tone: "saved", cloud: "none" },
+        { connected: true, syncLinked: false }
+      )
+    ).toBe(
+      "Saved automatically on this device. Sync is off, so this project is only on this device. Open for details."
     );
-    expect(getStatusBadgeTooltip({ tone: "saved", cloud: "ok" }, true)).toBe(
-      "Saved automatically on this device and backed up to Dropbox. Open for details."
-    );
-    expect(getStatusBadgeTooltip({ tone: "saved", cloud: "none" }, true)).toBe(
-      "Saved automatically on this device. Automatic Dropbox backup is on. Open for details."
-    );
-    expect(getStatusBadgeTooltip({ tone: "saved", cloud: "none" }, false)).toBe(
+    expect(getStatusBadgeTooltip({ tone: "saved", cloud: "none" }, off)).toBe(
       "Saved automatically on this device. Open for details."
     );
   });
@@ -171,10 +209,7 @@ describe("getDropboxRowState", () => {
   const backup = {
     configured: true,
     status: "connected" as const,
-    uploadStatus: "idle" as const,
-    lastCloudBackupAt: "2026-07-19T11:58:00Z",
-    pending: false,
-    now: NOW
+    uploadStatus: "idle" as const
   };
   const unlinked = { linked: false, status: "idle" as const, error: null };
   const linked = { linked: true, status: "idle" as const, error: null };
@@ -183,7 +218,8 @@ describe("getDropboxRowState", () => {
     expect(
       getDropboxRowState({ backup: { ...backup, configured: false }, sync: unlinked })
     ).toMatchObject({
-      text: "Not connected. Connect to keep this project safe and open it on your other devices.",
+      title: SYNC_OFF_TITLE,
+      text: SYNC_OFF_TEXT,
       tone: "muted",
       icon: "cloud",
       action: "setup",
@@ -206,16 +242,21 @@ describe("getDropboxRowState", () => {
     });
   });
 
-  it("says off, with a way back on, when the account is disconnected", () => {
+  it("says only on this device, with connect-and-sync, when the account is disconnected", () => {
     expect(
       getDropboxRowState({ backup: { ...backup, status: "disconnected" }, sync: linked })
     ).toMatchObject({
-      text: "Off. Turn on to keep this project safe and open it on your other devices.",
+      title: SYNC_OFF_TITLE,
+      text: SYNC_OFF_TEXT,
       tone: "muted",
       icon: "cloud",
-      action: "setup",
-      actionLabel: "Turn on"
+      action: "connect-sync",
+      actionLabel: "Turn on sync"
     });
+    expect(SYNC_OFF_TITLE).toBe("Dropbox sync off");
+    expect(SYNC_OFF_TEXT).toBe(
+      "Turn on sync to keep this project stored in Dropbox. To open it on another device, connect the same Dropbox account in Sightlines there."
+    );
   });
 
   // A decision only the curator can make outranks a safety copy that can simply
@@ -318,14 +359,14 @@ describe("getDropboxRowState", () => {
     }
   });
 
-  it("puts a failed safety copy ahead of routine syncing", () => {
+  it("puts a failed recovery copy ahead of routine syncing", () => {
     expect(
       getDropboxRowState({
         backup: { ...backup, uploadStatus: "error" },
         sync: { linked: true, status: "pushing", error: null }
       })
     ).toMatchObject({
-      text: "Last safety copy didn't finish.",
+      text: "Couldn't save a recovery copy to Dropbox.",
       tone: "caution",
       icon: "cloud-warning",
       action: "backup-retry",
@@ -333,25 +374,26 @@ describe("getDropboxRowState", () => {
     });
   });
 
-  it("shows the backup upload only when sync has nothing to report", () => {
+  it("ignores a stale upload error once sync is off", () => {
+    expect(
+      getDropboxRowState({ backup: { ...backup, uploadStatus: "error" }, sync: unlinked })
+    ).toMatchObject({ text: SYNC_OFF_TEXT, action: "enable" });
+  });
+
+  it("keeps a background recovery copy out of the row", () => {
     expect(
       getDropboxRowState({
         backup: { ...backup, uploadStatus: "uploading" },
-        sync: linked
+        sync: { ...linked, status: "synced" }
       })
-    ).toMatchObject({
-      text: "Backing up changes…",
-      tone: "info",
-      icon: "cloud-spinner",
-      action: "backup-now",
-      actionDisabled: true
-    });
+    ).toMatchObject({ text: "Up to date on your other devices.", action: "sync-now" });
   });
 
   it("says where a linked project stands, with Sync now beside it", () => {
     expect(
       getDropboxRowState({ backup, sync: { ...linked, status: "synced" } })
     ).toMatchObject({
+      title: SYNC_TITLE,
       text: "Up to date on your other devices.",
       icon: "cloud-check",
       action: "sync-now",
@@ -370,82 +412,15 @@ describe("getDropboxRowState", () => {
     });
   });
 
-  it("frames a healthy, unlinked project around the devices it is not on yet", () => {
+  it("heads a connected project with sync off as sync off", () => {
     expect(getDropboxRowState({ backup, sync: unlinked })).toMatchObject({
-      text: "Backed up 2 m ago. Not on your other devices yet.",
+      title: SYNC_OFF_TITLE,
+      text: SYNC_OFF_TEXT,
       tone: "muted",
-      icon: "cloud-check",
-      action: "enable",
-      actionLabel: "Use on other devices"
-    });
-    // Never let a timestamp imply the newest work is already in Dropbox.
-    expect(
-      getDropboxRowState({ backup: { ...backup, pending: true }, sync: unlinked })
-    ).toMatchObject({
-      text: "Changes waiting to back up. Not on your other devices yet.",
-      action: "enable"
-    });
-    expect(
-      getDropboxRowState({
-        backup: { ...backup, lastCloudBackupAt: null },
-        sync: unlinked
-      })
-    ).toMatchObject({
-      text: "Not on your other devices yet.",
       icon: "cloud",
-      action: "enable"
-    });
-  });
-});
-
-describe("getCloudBackupMenuItem", () => {
-  const base = {
-    status: "connected" as const,
-    uploadStatus: "idle" as const,
-    lastCloudBackupAt: "2026-07-19T11:58:00Z",
-    pending: false,
-    now: NOW
-  };
-
-  it("offers setup when disconnected", () => {
-    expect(getCloudBackupMenuItem({ ...base, status: "disconnected" })).toEqual({
-      label: "Set up cloud backup…",
-      description: "Keep a copy in your Dropbox.",
-      action: "setup",
-      busy: false
-    });
-  });
-
-  it("offers reconnect on reauth", () => {
-    expect(getCloudBackupMenuItem({ ...base, status: "reauthorization-required" })).toMatchObject({
-      label: "Reconnect Dropbox",
-      action: "reconnect",
-      busy: false
-    });
-  });
-
-  it("marks the item busy while uploading", () => {
-    expect(getCloudBackupMenuItem({ ...base, uploadStatus: "uploading" })).toMatchObject({
-      label: "Backing up…",
-      action: "backup-now",
-      busy: true
-    });
-  });
-
-  it("describes waiting changes and the last backup time", () => {
-    expect(getCloudBackupMenuItem({ ...base, pending: true })).toMatchObject({
-      label: "Back up to Dropbox",
-      description: "Changes waiting to back up"
-    });
-    expect(getCloudBackupMenuItem(base)).toMatchObject({
-      label: "Back up to Dropbox",
-      description: "Last backed up 2 m ago"
-    });
-  });
-
-  it("describes the never-backed-up connected state", () => {
-    expect(getCloudBackupMenuItem({ ...base, lastCloudBackupAt: null })).toMatchObject({
-      description: "Waiting for the first backup"
+      action: "enable",
+      actionLabel: "Turn on sync",
+      actionDisabled: false
     });
   });
 });

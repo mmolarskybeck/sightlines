@@ -192,9 +192,27 @@ export function parseSpaceUsage(body: unknown): StorageUsage | null {
   };
 }
 
+function hasDotSegment(path: string): boolean {
+  return path.split("/").some((segment) => segment === "." || segment === "..");
+}
+
 export function isDeletableStoragePath(path: string): boolean {
   if (!/^\/(backups|shares)\/[^/]+\/[^/]+\.sightlines$/i.test(path)) return false;
-  return !path.split("/").some((segment) => segment === "." || segment === "..");
+  return !hasDotSegment(path);
+}
+
+// A project's synced copy. Deletable only through an explicit opt-in (removing
+// a whole project that is no longer on this device), never by retention.
+export function isSyncHeadStoragePath(path: string): boolean {
+  if (!/^\/projects\/[^/]+\/current\.sightlines$/i.test(path)) return false;
+  return !hasDotSegment(path);
+}
+
+// A per-project folder this app creates: /backups/<folder>, /shares/<folder>,
+// /projects/<id>. Removed only once listed empty.
+export function isProjectStorageFolderPath(path: string): boolean {
+  if (!/^\/(backups|shares|projects)\/[^/]+$/i.test(path)) return false;
+  return !hasDotSegment(path);
 }
 
 export function parseStorageSettings(text: string): StorageSettings | null {

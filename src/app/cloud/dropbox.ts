@@ -10,6 +10,7 @@ import {
   type CloudBackupProvider,
   type CloudBackupProviderStatus,
   type CloudBlob,
+  type CloudErrorKind,
   type CloudProjectBackup,
   type CloudProjectFolder,
   type StorageDeleteResult,
@@ -65,6 +66,8 @@ import {
 import {
   buildStorageInventory,
   isDeletableStoragePath,
+  isProjectStorageFolderPath,
+  isSyncHeadStoragePath,
   parseSpaceUsage,
   parseStorageSettings,
   serializeStorageSettings,
@@ -581,10 +584,14 @@ export class DropboxCloudBackupProvider implements CloudBackupProvider {
   }
 
   async deleteStorageFiles(
-    files: Array<{ path: string; rev: string | null }>
+    files: Array<{ path: string; rev: string | null }>,
+    options: { allowSyncHeads?: boolean } = {}
   ): Promise<StorageDeleteResult[]> {
     for (const file of files) {
-      if (!isDeletableStoragePath(file.path)) {
+      const allowed =
+        isDeletableStoragePath(file.path) ||
+        (options.allowSyncHeads === true && isSyncHeadStoragePath(file.path));
+      if (!allowed) {
         throw new Error(
           `Refusing to delete ${file.path}: not a backup or shared snapshot.`
         );
@@ -1122,6 +1129,87 @@ export class DropboxCloudBackupProvider implements CloudBackupProvider {
     }
   }
 
+  async deleteEmptyStorageFolders(paths: string[]): Promise<string[]> {
+    for (const path of paths) {
+      if (!isProjectStorageFolderPath(path)) {
+        throw new Error(`Refusing to remove ${path}: not a project storage folder.`);
+      }
+    }
+    if (paths.length === 0) return [];
+    return this.withReauthTracking(async () => {
+      const token = await this.accessToken();
+      const removed: string[] = [];
+      for (const path of paths) {
+        try {
+          // A missing folder lists as [] (classify409), which is the goal state.
+          const entries = await this.listFolder(token, path, { action: "check a folder" });
+          if (entries.length > 0) continue;
+          const response = await fetch(`${DROPBOX_API_URL}/2/files/delete_v2`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ path })
+          });
+          if (response.ok) {
+            removed.push(path);
+            continue;
+          }
+          const body = await response.json().catch(() => null);
+          if (classifyApiError(response.status, body) === "not-found") removed.push(path);
+        } catch {
+          // Best-effort: an empty folder left behind is cosmetic.
+        }
+      }
+      return removed;
+    });
+  }
+
+  async deleteAllStorage(): Promise<
+    Array<{ path: string; outcome: "deleted" | "failed"; errorKind?: CloudErrorKind }>
+  > {
+    this.requireReadScope(STORAGE_SCOPE_PURPOSE);
+    return this.withReauthTracking(async () => {
+      const token = await this.accessToken();
+      const results: Array<{
+        path: string;
+        outcome: "deleted" | "failed";
+        errorKind?: CloudErrorKind;
+      }> = [];
+      for (let i = 0; i < STORAGE_RESET_FOLDERS.length; i++) {
+        const path = STORAGE_RESET_FOLDERS[i];
+        let response: Response;
+        try {
+          response = await fetch(`${DROPBOX_API_URL}/2/files/delete_v2`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ path })
+          });
+        } catch {
+          results.push({ path, outcome: "failed", errorKind: "transient" });
+          continue;
+        }
+        if (response.ok) {
+          results.push({ path, outcome: "deleted" });
+          continue;
+        }
+        const body = await response.json().catch(() => null);
+        const kind = classifyApiError(response.status, body);
+        if (kind === "not-found") {
+          // Never created (or already gone): the goal state.
+          results.push({ path, outcome: "deleted" });
+        } else if (kind === "reauth") {
+          this.reauthorizationRequired = true;
+          for (const rest of STORAGE_RESET_FOLDERS.slice(i)) {
+            results.push({ path: rest, outcome: "failed", errorKind: "reauth" });
+          }
+          break;
+        } else {
+          results.push({ path, outcome: "failed", errorKind: kind });
+        }
+      }
+      return results;
+    });
+  }
+
   private async listFolder(
     token: string,
     path: string,
@@ -1158,6 +1246,16 @@ export class DropboxCloudBackupProvider implements CloudBackupProvider {
 // the user asked for sync rather than for the backup browser.
 const SYNC_READ_SCOPE_PURPOSE = "sync projects across devices";
 const STORAGE_SCOPE_PURPOSE = "manage Dropbox storage";
+
+// Every folder this app writes at the app-folder root, in reset order: synced
+// copies first, the images they reference after.
+const STORAGE_RESET_FOLDERS = [
+  SYNC_PROJECTS_FOLDER,
+  "/shares",
+  "/backups",
+  BLOBS_FOLDER,
+  "/settings"
+] as const;
 
 // Reject with a classified CloudBackupError on a non-2xx response; otherwise
 // return the parsed JSON body. 429s carry Retry-After through the message.

@@ -80,7 +80,7 @@ function renderManager(overrides: Partial<Parameters<typeof ProjectManager>[0]> 
   };
   const listProjectSummaries = vi.fn().mockResolvedValue(summaries);
 
-  render(
+  const element = (open: boolean) => (
     <TooltipProvider>
       <ProjectManager
         cloudBackupConfigured={false}
@@ -91,14 +91,19 @@ function renderManager(overrides: Partial<Parameters<typeof ProjectManager>[0]> 
         cloudSyncHeads={null}
         currentProjectId="project-1"
         listProjectSummaries={listProjectSummaries}
-        open
+        open={open}
         {...handlers}
         {...overrides}
       />
     </TooltipProvider>
   );
+  const { rerender } = render(element(overrides.open ?? true));
 
-  return { ...handlers, listProjectSummaries };
+  return {
+    ...handlers,
+    listProjectSummaries,
+    setOpen: (open: boolean) => rerender(element(open))
+  };
 }
 
 // The section only exists for a configured, linked provider.
@@ -237,7 +242,7 @@ describe("ProjectManager cloud projects", () => {
     expect(screen.queryByText("In Dropbox")).not.toBeInTheDocument();
   });
 
-  it("offers Manage storage only while connected, and opens the storage dialog", async () => {
+  it("offers Manage storage only while connected, and swaps to storage in the same dialog", async () => {
     renderWithCloud({ cloudBackupProviderStatus: "reauthorization-required" });
     await screen.findByText("Summer Rotation");
     expect(screen.queryByRole("button", { name: "Manage storage" })).not.toBeInTheDocument();
@@ -246,7 +251,28 @@ describe("ProjectManager cloud projects", () => {
     renderWithCloud();
     await screen.findByText("Summer Rotation");
     fireEvent.click(screen.getByRole("button", { name: "Manage storage" }));
-    expect(await screen.findByRole("dialog", { name: "Dropbox storage" })).toBeInTheDocument();
+    // One dialog, retitled — not a second modal stacked over the list.
+    expect(await screen.findByRole("dialog", { name: "Manage Dropbox storage" })).toBeInTheDocument();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.queryByText("Summer Rotation")).not.toBeInTheDocument();
+    const back = screen.getByRole("button", { name: "Back to Projects" });
+    expect(back).toHaveFocus();
+
+    fireEvent.click(back);
+    expect(await screen.findByRole("dialog", { name: "Projects" })).toBeInTheDocument();
+    expect(screen.getByText("Summer Rotation")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Manage storage" })).toHaveFocus();
+  });
+
+  it("reopens on the project list after closing from the storage screen", async () => {
+    const { setOpen } = renderWithCloud();
+    await screen.findByText("Summer Rotation");
+    fireEvent.click(screen.getByRole("button", { name: "Manage storage" }));
+    await screen.findByRole("dialog", { name: "Manage Dropbox storage" });
+
+    setOpen(false);
+    setOpen(true);
+    expect(await screen.findByRole("dialog", { name: "Projects" })).toBeInTheDocument();
   });
 
   it("lists each cloud folder with its backup meta and refreshes on open", async () => {

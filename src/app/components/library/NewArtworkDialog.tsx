@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { DisplayUnit } from "../../../domain/project";
 import type { PlacementForm } from "../../../domain/placement/artworkForm";
 import { LengthField } from "../shared/LengthField";
@@ -35,11 +35,12 @@ export function NewArtworkDialog({
     placementForm: PlacementForm;
   }) => Promise<unknown>;
 }) {
-  const { displayUnit, parseUnit } = getScopedUnitContext(unit, "artwork");
+  const { displayUnit, parseUnit, placeholder } = getScopedUnitContext(unit, "artwork");
   const [title, setTitle] = useState("");
   const [artist, setArtist] = useState("");
   const [widthMm, setWidthMm] = useState<number | undefined>(undefined);
   const [heightMm, setHeightMm] = useState<number | undefined>(undefined);
+  const typeLabelId = useId();
   const [placementForm, setPlacementForm] = useState<PlacementForm>("wall");
   const [creating, setCreating] = useState(false);
   const [showSizeError, setShowSizeError] = useState(false);
@@ -121,7 +122,7 @@ export function NewArtworkDialog({
               valueMm={widthMm}
               displayUnit={displayUnit}
               parseUnit={parseUnit}
-              placeholder="Width"
+              placeholder={placeholder}
               onCommit={(valueMm) => {
                 widthRef.current = valueMm;
                 setWidthMm(valueMm);
@@ -136,7 +137,7 @@ export function NewArtworkDialog({
               valueMm={heightMm}
               displayUnit={displayUnit}
               parseUnit={parseUnit}
-              placeholder="Height"
+              placeholder={placeholder}
               onCommit={(valueMm) => {
                 heightRef.current = valueMm;
                 setHeightMm(valueMm);
@@ -144,19 +145,26 @@ export function NewArtworkDialog({
               }}
             />
           </div>
-          <Field compact label="Type">
-            <SegmentedToggleGroup
-              aria-label="Placement type"
-              type="single"
-              value={placementForm}
-              onValueChange={(next) => {
-                if (next === "wall" || next === "floor") setPlacementForm(next);
-              }}
-            >
-              <SegmentedToggleGroupItem value="wall">Wall</SegmentedToggleGroupItem>
-              <SegmentedToggleGroupItem value="floor">Floor</SegmentedToggleGroupItem>
-            </SegmentedToggleGroup>
-          </Field>
+          {/* Half width, in the Width column: a two-word choice stretched
+              across the dialog read as an empty grey bar. Not a <Field>,
+              whose <label> wrapper would forward label clicks to "Wall". */}
+          <div className="field-pair-grid">
+            <div className="field-row compact">
+              <span id={typeLabelId}>Type</span>
+              <SegmentedToggleGroup
+                aria-labelledby={typeLabelId}
+                className="new-artwork-type"
+                type="single"
+                value={placementForm}
+                onValueChange={(next) => {
+                  if (next === "wall" || next === "floor") setPlacementForm(next);
+                }}
+              >
+                <SegmentedToggleGroupItem value="wall">Wall</SegmentedToggleGroupItem>
+                <SegmentedToggleGroupItem value="floor">Floor</SegmentedToggleGroupItem>
+              </SegmentedToggleGroup>
+            </div>
+          </div>
           {showSizeError ? (
             <p className="field-error" role="alert">
               Enter a width and height to add the work.

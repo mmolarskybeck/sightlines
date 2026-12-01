@@ -55,7 +55,9 @@ explain that replacing an artwork record affects every project that uses that wo
 | Recovery history | `/backups/<Title> — <id8>/…` (existing) | Immutable timestamped versions, keep 5 |
 | Shared snapshot | `/shares/…` (existing) | Frozen handoff; always opens as a copy |
 
-`/backups` and `/shares` keep their current contracts. Sync adds `/projects` as a
+`/backups` and `/shares` keep their current contracts, except that since 2026-12-01
+`/backups` is written only for projects with sync on: one per-project switch decides
+whether a project is in Dropbox at all (USER DECISION). Sync adds `/projects` as a
 new, third concept — one canonical file per project, full UUID in the path (the
 8-char folder suffix stays a backup-folder concern only).
 

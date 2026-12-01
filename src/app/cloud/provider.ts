@@ -313,12 +313,28 @@ export interface CloudBackupProvider {
 
   // Delete specific backup or share files. MUST refuse (throw before any
   // request) a path outside /backups/<folder>/<file>.sightlines or
-  // /shares/<folder>/<file>.sightlines, so a sync head can never be removed
-  // through this method. Sequential, per-file results; never throws for a
-  // single file's failure.
+  // /shares/<folder>/<file>.sightlines — and a sync head
+  // (/projects/<id>/current.sightlines) unless `allowSyncHeads` is set, which
+  // only whole-project removal does. Sequential, per-file results; never
+  // throws for a single file's failure.
   deleteStorageFiles(
-    files: Array<{ path: string; rev: string | null }>
+    files: Array<{ path: string; rev: string | null }>,
+    options?: { allowSyncHeads?: boolean }
   ): Promise<StorageDeleteResult[]>;
+
+  // Remove per-project folders (/backups/<f>, /shares/<f>, /projects/<id>)
+  // that a fresh listing shows EMPTY, so a removed project leaves no
+  // zero-backup row behind. A folder that still holds anything is left alone.
+  // Best-effort: returns the folders actually removed (or already gone).
+  deleteEmptyStorageFolders(paths: string[]): Promise<string[]>;
+
+  // The danger-zone reset: delete every folder this app owns at the app
+  // folder root (/projects first, so no device pulls a synced copy whose
+  // images are mid-delete, then /shares, /backups, /blobs, /settings). Whole
+  // folders, not rev-checked files — the user asked for everything. Files
+  // outside those folders are left alone. Per-folder results; a reauth stops
+  // the run and marks the rest failed.
+  deleteAllStorage(): Promise<Array<{ path: string; outcome: "deleted" | "failed"; errorKind?: CloudErrorKind }>>;
 
   // Account-wide storage settings; null when none were ever saved (or the
   // stored file is unreadable/invalid — callers then use defaults).

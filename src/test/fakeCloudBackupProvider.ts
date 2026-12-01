@@ -58,6 +58,15 @@ export function makeFakeCloudBackupProvider(
     async deleteStorageFiles(files) {
       return files.map((file) => ({ path: file.path, outcome: "deleted" as const }));
     },
+    async deleteEmptyStorageFolders(paths) {
+      return paths;
+    },
+    async deleteAllStorage() {
+      return ["/projects", "/shares", "/backups", "/blobs", "/settings"].map((path) => ({
+        path,
+        outcome: "deleted" as const
+      }));
+    },
     async readStorageSettings() {
       return null;
     },

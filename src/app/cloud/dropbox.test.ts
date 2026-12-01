@@ -1301,6 +1301,86 @@ describe("DropboxCloudBackupProvider", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it("deletes a sync head only with the explicit whole-project opt-in", async () => {
+      seedAuth();
+      const bodies: unknown[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: string, init?: RequestInit) => {
+          bodies.push(bodyOf(init));
+          return jsonResponse(200, {});
+        })
+      );
+      const head = `/projects/${ID}/current.sightlines`;
+      const results = await makeProvider().deleteStorageFiles([{ path: head, rev: "r" }], {
+        allowSyncHeads: true
+      });
+      expect(bodies).toEqual([{ path: head, parent_rev: "r" }]);
+      expect(results).toEqual([{ path: head, outcome: "deleted" }]);
+      // The opt-in widens to heads only, never to arbitrary paths.
+      await expect(
+        makeProvider().deleteStorageFiles([{ path: "/settings/storage.json", rev: null }], {
+          allowSyncHeads: true
+        })
+      ).rejects.toThrow(/Refusing to delete/);
+    });
+
+    it("resets by deleting each app-owned folder, synced copies first", async () => {
+      seedAuth();
+      const paths: string[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: string, init?: RequestInit) => {
+          const { path } = bodyOf(init);
+          paths.push(path);
+          if (path === "/shares") return jsonResponse(409, { error_summary: "path_lookup/not_found/" });
+          if (path === "/blobs") return jsonResponse(500, { error: "boom" });
+          return jsonResponse(200, {});
+        })
+      );
+      const results = await makeProvider().deleteAllStorage();
+      expect(paths).toEqual(["/projects", "/shares", "/backups", "/blobs", "/settings"]);
+      expect(results.map((r) => r.outcome)).toEqual([
+        "deleted",
+        "deleted",
+        "deleted",
+        "failed",
+        "deleted"
+      ]);
+    });
+
+    it("removes only the per-project folders that list empty", async () => {
+      seedAuth();
+      const deleted: string[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) => {
+          const body = bodyOf(init);
+          if (url.endsWith("/2/files/list_folder")) {
+            return body.path === "/backups/Full"
+              ? jsonResponse(200, {
+                  entries: [{ ".tag": "file", name: "new.sightlines", path_display: "/backups/Full/new.sightlines" }],
+                  has_more: false,
+                  cursor: ""
+                })
+              : jsonResponse(200, { entries: [], has_more: false, cursor: "" });
+          }
+          deleted.push(body.path);
+          return jsonResponse(200, {});
+        })
+      );
+      const removed = await makeProvider().deleteEmptyStorageFolders([
+        "/backups/Empty",
+        "/backups/Full",
+        `/projects/${ID}`
+      ]);
+      expect(deleted).toEqual(["/backups/Empty", `/projects/${ID}`]);
+      expect(removed).toEqual(["/backups/Empty", `/projects/${ID}`]);
+      await expect(makeProvider().deleteEmptyStorageFolders(["/blobs"])).rejects.toThrow(
+        /Refusing to remove/
+      );
+    });
+
     it("sends parent_rev only when a rev is given and maps outcomes", async () => {
       seedAuth();
       const bodies: Record<string, unknown> = {};

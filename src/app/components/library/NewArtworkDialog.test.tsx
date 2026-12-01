@@ -11,6 +11,18 @@ function commit(label: string, value: string) {
 }
 
 describe("NewArtworkDialog", () => {
+  it("hints the unit in the empty size fields", () => {
+    const noop = vi.fn();
+    const { unmount } = render(
+      <NewArtworkDialog open unit="ft" onCreate={vi.fn(async () => "id")} onOpenChange={noop} />
+    );
+    expect(screen.getByRole("textbox", { name: /Width/ })).toHaveAttribute("placeholder", 'e.g. 24 1/2"');
+    expect(screen.getByRole("textbox", { name: /Height/ })).toHaveAttribute("placeholder", 'e.g. 24 1/2"');
+    unmount();
+    render(<NewArtworkDialog open unit="m" onCreate={vi.fn(async () => "id")} onOpenChange={noop} />);
+    expect(screen.getByRole("textbox", { name: /Width/ })).toHaveAttribute("placeholder", "e.g. 62 cm");
+  });
+
   it("asks for a size instead of creating when a dimension is missing, then creates in mm", async () => {
     const onCreate = vi.fn(async () => "id");
     const onOpenChange = vi.fn();

@@ -1,6 +1,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Project } from "../../../domain/project";
+import {
+  peekSyncAfterConnect,
+  rememberSyncAfterConnect
+} from "../../hooks/useDropboxSyncOnOpen";
 import { useAppStore } from "../../store";
 import { SettingsDialog } from "./SettingsDialog";
 
@@ -35,7 +39,10 @@ vi.mock("../../hooks/useStoragePersistence", () => ({
 // focus war. The component's real Radix Select is unchanged in production.
 vi.mock("../ui/select", async () => {
   const { createContext, useContext } = await import("react");
-  const Ctx = createContext<{ value?: string; onValueChange?: (value: string) => void }>({});
+  const Ctx = createContext<{
+    value?: string;
+    onValueChange?: (value: string) => void;
+  }>({});
   return {
     Select: ({
       value,
@@ -106,8 +113,7 @@ function seedStore(overrides: Record<string, unknown> = {}) {
     setDefaultCenterlineHeightMm: vi.fn().mockResolvedValue(undefined),
     deleteProject: vi.fn().mockResolvedValue(undefined),
     connectCloudBackup: vi.fn().mockResolvedValue(undefined),
-    disconnectCloudBackup: vi.fn(),
-    runCloudBackupNow: vi.fn().mockResolvedValue(undefined)
+    disconnectCloudBackup: vi.fn()
   };
   useAppStore.setState({
     project: fakeProject(),
@@ -123,8 +129,6 @@ type CloudSetup = {
   cloudBackupConfigured?: boolean;
   cloudBackupProviderStatus?: "disconnected" | "connected" | "reauthorization-required";
   cloudBackupAccountLabel?: string | null;
-  cloudBackupStatus?: "idle" | "uploading" | "error";
-  lastCloudBackupAt?: string | null;
 };
 
 type RenderOverrides = {
@@ -145,8 +149,6 @@ function renderDialog({
   const actions = seedStore({
     cloudBackupProviderStatus: cloud.cloudBackupProviderStatus ?? "disconnected",
     cloudBackupAccountLabel: cloud.cloudBackupAccountLabel ?? null,
-    cloudBackupStatus: cloud.cloudBackupStatus ?? "idle",
-    lastCloudBackupAt: cloud.lastCloudBackupAt ?? null,
     ...store
   });
   const handlers = {
@@ -165,7 +167,11 @@ function renderDialog({
       {...handlers}
     />
   );
-  return { ...actions, ...handlers, setPrivacyPreferences: privacy.setPreferences };
+  return {
+    ...actions,
+    ...handlers,
+    setPrivacyPreferences: privacy.setPreferences
+  };
 }
 
 describe("SettingsDialog", () => {
@@ -211,9 +217,7 @@ describe("SettingsDialog", () => {
     cleanup();
 
     renderDialog({ storageState: "denied" });
-    expect(
-      screen.getByRole("button", { name: "Request durable storage" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Request durable storage" })).toBeInTheDocument();
   });
 
   it("routes retry to onRetryStorage", () => {
@@ -256,35 +260,150 @@ describe("SettingsDialog", () => {
     );
   });
 
-  it("shows the connected cloud block with a working Back up now action", () => {
-    const { runCloudBackupNow, disconnectCloudBackup } = renderDialog({
+  it("clears any stale sync-after-connect intent when connecting from Settings", () => {
+    window.sessionStorage.clear();
+    rememberSyncAfterConnect("proj-1");
+    const { connectCloudBackup } = renderDialog({
       cloud: {
         cloudBackupConfigured: true,
-        cloudBackupProviderStatus: "connected",
-        cloudBackupAccountLabel: "Test Curator",
-        lastCloudBackupAt: "2026-07-19T11:58:00Z"
+        cloudBackupProviderStatus: "disconnected"
       }
     });
 
-    expect(screen.getByText("Connected as Test Curator")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Connect Dropbox" }));
+    expect(connectCloudBackup).toHaveBeenCalledTimes(1);
+    expect(peekSyncAfterConnect("proj-1")).toBe(false);
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
-    expect(runCloudBackupNow).toHaveBeenCalledTimes(1);
+  it("shows the connected Dropbox block without a manual backup", () => {
+    const { disconnectCloudBackup } = renderDialog({
+      cloud: {
+        cloudBackupConfigured: true,
+        cloudBackupProviderStatus: "connected",
+        cloudBackupAccountLabel: "Test Curator"
+      }
+    });
+
+    expect(
+      screen.getByText("Dropbox", { selector: "strong.settings-action-title" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Connected as Test Curator")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "A project goes to Dropbox only when you turn on sync for it or share a link."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Back up now" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(disconnectCloudBackup).toHaveBeenCalledTimes(1);
   });
 
-  it("disables Back up now while an upload is in flight", () => {
+  const connectedCloud: CloudSetup = {
+    cloudBackupConfigured: true,
+    cloudBackupProviderStatus: "connected",
+    cloudBackupAccountLabel: "Test Curator"
+  };
+
+  it("offers a Sync this project switch, off, for a connected project with sync off", () => {
+    const enableProjectSync = vi.fn().mockResolvedValue(undefined);
+    renderDialog({
+      cloud: connectedCloud,
+      store: { syncMeta: null, syncStatus: "idle", enableProjectSync }
+    });
+    expect(
+      screen.getByText(
+        "Keep this project stored in Dropbox. To open it on another device, connect the same Dropbox account in Sightlines there."
+      )
+    ).toBeInTheDocument();
+    const toggle = screen.getByRole("switch", { name: "Sync this project" });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeEnabled();
+    fireEvent.click(toggle);
+    expect(enableProjectSync).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the switch on and disabled while an enable is in flight", () => {
+    renderDialog({
+      cloud: connectedCloud,
+      store: {
+        syncMeta: null,
+        syncStatus: "pushing",
+        enableProjectSync: vi.fn().mockResolvedValue(undefined)
+      }
+    });
+    const toggle = screen.getByRole("switch", { name: "Sync this project" });
+    expect(toggle).toBeChecked();
+    expect(toggle).toBeDisabled();
+  });
+
+  it("turns sync off from the switch once the project is linked", () => {
+    const disableProjectSync = vi.fn().mockResolvedValue(undefined);
+    renderDialog({
+      cloud: connectedCloud,
+      store: {
+        syncStatus: "pushing",
+        syncMeta: {
+          projectId: "project-1",
+          provider: "dropbox",
+          accountId: "dbid:test",
+          remotePath: "/projects/project-1/current.sightlines",
+          lastAcceptedRev: "rev-1",
+          fingerprintAtRev: "fp-1",
+          lastPullAtIso: null,
+          lastPushAtIso: null,
+          protocolVersion: 1,
+          paused: false
+        },
+        disableProjectSync
+      }
+    });
+    expect(
+      screen.getByText(
+        "Stored in your Dropbox and kept up to date on your other devices. Turning sync off leaves the Dropbox copy in place."
+      )
+    ).toBeInTheDocument();
+    // A routine push of a linked project must not lock the switch.
+    const toggle = screen.getByRole("switch", { name: "Sync this project" });
+    expect(toggle).toBeChecked();
+    expect(toggle).toBeEnabled();
+    fireEvent.click(toggle);
+    expect(disableProjectSync).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the project switch while Dropbox is disconnected, even with a sync record", () => {
+    renderDialog({
+      cloud: { cloudBackupConfigured: true, cloudBackupProviderStatus: "disconnected" },
+      store: { syncStatus: "idle", syncMeta: {
+          projectId: "project-1",
+          provider: "dropbox",
+          accountId: "dbid:test",
+          remotePath: "/projects/project-1/current.sightlines",
+          lastAcceptedRev: "rev-1",
+          fingerprintAtRev: "fp-1",
+          lastPullAtIso: null,
+          lastPushAtIso: null,
+          protocolVersion: 1,
+          paused: false
+        } }
+    });
+    expect(screen.queryByRole("switch", { name: "Sync this project" })).not.toBeInTheDocument();
+  });
+
+  it("explains the sync-only promise before connecting", () => {
     renderDialog({
       cloud: {
         cloudBackupConfigured: true,
-        cloudBackupProviderStatus: "connected",
-        cloudBackupAccountLabel: "Test Curator",
-        cloudBackupStatus: "uploading"
+        cloudBackupProviderStatus: "disconnected"
       }
     });
-    expect(screen.getByRole("button", { name: "Backing up…" })).toBeDisabled();
+    expect(
+      screen.getByText(
+        "Sync projects across your devices and share project links. Nothing goes to Dropbox until you turn on sync for a project. Sightlines never receives a copy."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Connect Dropbox" })).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Sync this project" })).not.toBeInTheDocument();
   });
 
   it("offers reconnect with a caution note when reauthorization is required", () => {

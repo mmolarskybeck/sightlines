@@ -5,8 +5,6 @@ import { ArchiveIcon } from "@phosphor-icons/react/dist/csr/Archive";
 import { CameraIcon } from "@phosphor-icons/react/dist/csr/Camera";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
-import { CloudArrowUpIcon } from "@phosphor-icons/react/dist/csr/CloudArrowUp";
-import { CloudWarningIcon } from "@phosphor-icons/react/dist/csr/CloudWarning";
 import { FilePdfIcon } from "@phosphor-icons/react/dist/csr/FilePdf";
 import { DownloadSimpleIcon } from "@phosphor-icons/react/dist/csr/DownloadSimple";
 import { FileDashedIcon } from "@phosphor-icons/react/dist/csr/FileDashed";
@@ -20,7 +18,6 @@ import { UploadSimpleIcon } from "@phosphor-icons/react/dist/csr/UploadSimple";
 import type { Project, Wall } from "../../../domain/project";
 import type { PackageExportMode } from "../../../domain/schema/packageSchema";
 import type { StoragePersistenceState } from "../../hooks/useStoragePersistence";
-import { getCloudBackupMenuItem } from "../../cloud/cloudBackupCopy";
 import { CLOUD_BACKUP_CONFIGURED } from "../../cloud/configured";
 import { useAppStore, type AppState, type ViewMode } from "../../store";
 import { ProjectPicker } from "../library/ProjectPicker";
@@ -104,9 +101,6 @@ export function TopBar({
   const cloudBackupProviderStatus = useAppStore(
     (state) => state.cloudBackupProviderStatus
   );
-  const cloudBackupStatus = useAppStore((state) => state.cloudBackupStatus);
-  const lastCloudBackupAt = useAppStore((state) => state.lastCloudBackupAt);
-  const cloudBackupPending = useAppStore((state) => state.cloudBackupPending);
   const connectCloudBackup = useAppStore((state) => state.connectCloudBackup);
   const cloudProjects = useAppStore((state) => state.cloudProjects);
   const cloudProjectsStatus = useAppStore((state) => state.cloudProjectsStatus);
@@ -121,14 +115,6 @@ export function TopBar({
   const cloudConnected =
     CLOUD_BACKUP_CONFIGURED && cloudBackupProviderStatus === "connected";
   const exportBusy = isExportingPackage || isSharingProject;
-  const cloudMenu = CLOUD_BACKUP_CONFIGURED
-    ? getCloudBackupMenuItem({
-        status: cloudBackupProviderStatus,
-        uploadStatus: cloudBackupStatus,
-        lastCloudBackupAt,
-        pending: cloudBackupPending
-      })
-    : null;
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -470,7 +456,7 @@ export function TopBar({
                 </DropdownMenuItem>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            {cloudMenu ? (
+            {CLOUD_BACKUP_CONFIGURED ? (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -498,25 +484,6 @@ export function TopBar({
                       {cloudConnected
                         ? "Upload a snapshot and create one link."
                         : "Shared snapshots stay in your Dropbox."}
-                    </span>
-                  </span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="dropdown-menu-item-stacked"
-                  disabled={cloudMenu.busy}
-                  onSelect={() => runCloudAction(cloudMenu.action)}
-                >
-                  {cloudMenu.busy ? (
-                    <CircleNotchIcon aria-hidden="true" className="animate-spin" size={16} />
-                  ) : cloudMenu.action === "reconnect" ? (
-                    <CloudWarningIcon aria-hidden="true" size={16} />
-                  ) : (
-                    <CloudArrowUpIcon aria-hidden="true" size={16} />
-                  )}
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span>{cloudMenu.label}</span>
-                    <span className="[font-size:var(--type-xs)] leading-snug text-muted-foreground">
-                      {cloudMenu.description}
                     </span>
                   </span>
                 </DropdownMenuItem>

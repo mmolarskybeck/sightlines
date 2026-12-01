@@ -75,6 +75,7 @@ import {
   useCloudBackupScheduler,
   useCloudBackupErrorToast
 } from "./hooks/useCloudBackupScheduler";
+import { useDropboxSyncOnOpen } from "./hooks/useDropboxSyncOnOpen";
 import { useProjectSyncScheduler } from "./hooks/useProjectSyncScheduler";
 import {
   escapeMeasurementState,
@@ -503,6 +504,9 @@ export function App() {
   // on focus/visibility (the device-handoff pull point), and on project open.
   // Inert unless the open project is linked to the connected account.
   useProjectSyncScheduler();
+  // Finish a "Turn on sync" that went through Dropbox sign-in, and tell a
+  // curator once per project that backups became part of sync.
+  useDropboxSyncOnOpen();
 
   // Finish a Dropbox connect redirect once on boot (?code=&state= tail), then
   // fold the provider's link status + this project's stored backup meta into

@@ -16,6 +16,7 @@ import {
   getStorageNoteCopy,
   type StoragePersistenceState
 } from "../../hooks/useStoragePersistence";
+import { rememberSyncAfterConnect } from "../../hooks/useDropboxSyncOnOpen";
 import { useSyncLinked } from "../../hooks/useSyncLink";
 import { useAppStore } from "../../store";
 import { StatusBadge } from "../toolbar";
@@ -42,8 +43,8 @@ export function CloudStatusPopover({
     (state) => state.cloudBackupProviderStatus
   );
   const cloudBackupStatus = useAppStore((state) => state.cloudBackupStatus);
-  const lastCloudBackupAt = useAppStore((state) => state.lastCloudBackupAt);
-  const cloudBackupPending = useAppStore((state) => state.cloudBackupPending);
+  const projectId = useAppStore((state) => state.project?.id ?? null);
+  const connectCloudBackup = useAppStore((state) => state.connectCloudBackup);
   // Sync for the OPEN project: linked = this device holds usable sync metadata
   // for it. Status and error are the sync loop's own, kept apart from the
   // backup upload status they are folded together with for display only.
@@ -59,19 +60,20 @@ export function CloudStatusPopover({
     configured: CLOUD_BACKUP_CONFIGURED,
     providerStatus: cloudBackupProviderStatus,
     uploadStatus: cloudBackupStatus,
-    pending: cloudBackupPending,
-    lastCloudBackupAt
+    syncLinked,
+    syncStatus
   });
   const cloudConnected =
     CLOUD_BACKUP_CONFIGURED && cloudBackupProviderStatus === "connected";
-  const badgeTooltip = getStatusBadgeTooltip(badgeDisplay, cloudConnected);
+  const badgeTooltip = getStatusBadgeTooltip(badgeDisplay, {
+    connected: cloudConnected,
+    syncLinked
+  });
   const dropboxRow = getDropboxRowState({
     backup: {
       configured: CLOUD_BACKUP_CONFIGURED,
       status: cloudBackupProviderStatus,
-      uploadStatus: cloudBackupStatus,
-      lastCloudBackupAt,
-      pending: cloudBackupPending
+      uploadStatus: cloudBackupStatus
     },
     sync: { linked: syncLinked, status: syncStatus, error: syncError }
   });
@@ -80,9 +82,14 @@ export function CloudStatusPopover({
   // which re-parks the conflict dialog when the two versions really have both
   // moved on. "Enable" covers both turning sync on and retrying an enable that
   // failed — the row layer decides which retry an error gets, because it knows
-  // whether any metadata exists.
+  // whether any metadata exists. "Connect-sync" leaves the page for Dropbox's
+  // sign-in, so the project id it should turn sync on for is remembered first.
   const runDropboxRowAction = (action: DropboxRowAction) => {
     if (action === "enable") void enableProjectSync();
+    else if (action === "connect-sync") {
+      if (projectId) rememberSyncAfterConnect(projectId);
+      void connectCloudBackup();
+    }
     else if (action === "sync-now" || action === "review") {
       void checkProjectSync({ manual: true });
     } else if (action === "backup-retry") runCloudAction("retry");
@@ -108,7 +115,7 @@ export function CloudStatusPopover({
       </Tooltip>
       <PopoverContent side="bottom" align="end" className="storage-popover">
         <div className="storage-popover-heading">
-          <h3>Save &amp; backup</h3>
+          <h3>Save &amp; sync</h3>
         </div>
         <div className="storage-popover-destinations">
           <section className="storage-popover-destination">
@@ -122,18 +129,17 @@ export function CloudStatusPopover({
               <p>{getStorageNoteCopy(storagePersistence)}</p>
             </div>
           </section>
-          {/* One Dropbox row, not one per mechanism: the curator is owed a
-              single answer about the copy in Dropbox — is it there, and is
-              it on the other devices. Backup and sync remain separate
-              machinery behind it; the row states whichever needs a decision
-              first and offers that state's one next step. Turning sync OFF
-              lives in Settings — this row stays status + next step. */}
+          {/* One Dropbox row: the curator is owed a single answer about the
+              copy in Dropbox — is sync on, and is it up to date. The row
+              states whichever needs a decision first and offers that state's
+              one next step. Turning sync OFF lives in Settings — this row
+              stays status + next step. */}
           <section
             className={`storage-popover-destination storage-popover-cloud-${dropboxRow.tone}`}
           >
             <CloudRowIcon icon={dropboxRow.icon} />
             <div className="storage-popover-destination-copy">
-              <h4>Dropbox</h4>
+              <h4>{dropboxRow.title}</h4>
               <p>{dropboxRow.text}</p>
               {dropboxRow.action ? (
                 <Button

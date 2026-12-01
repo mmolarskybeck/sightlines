@@ -53,13 +53,14 @@ A user can:
 7. Review the installation spatially.
 8. Export a backup or shareable project package.
 
-For additional protection, connect Dropbox from the save-status controls. Sightlines
-uploads versioned `.sightlines` packages directly to a private Dropbox app folder;
-project data is not uploaded to a Sightlines server. The app keeps the most recent
-five Dropbox backups per project and also maintains a silent, same-origin local
-snapshot history for recovery from a bad save. Local snapshots do not protect
-against browser storage eviction, so Dropbox or an exported package remains the
-off-device backup.
+For additional protection, connect Dropbox and turn on sync for a project from the
+save-status controls. Connecting alone uploads nothing: a project goes to Dropbox
+only when sync is on for it (or when you share a link). A synced project is kept in
+a private Dropbox app folder, opens on your other devices, and keeps up to five dated
+Dropbox backups; project data is never uploaded to a Sightlines server. Every project
+also has a silent, same-origin local snapshot history for recovery from a bad save.
+Local snapshots do not protect against browser storage eviction, so Dropbox sync or
+an exported package remains the off-device copy.
 
 The app should support early sketching without hiding uncertainty. Approximate dimensions and missing metadata should remain visible so a rough plan never masquerades as a final installation drawing.
 
@@ -109,7 +110,7 @@ Current persistence:
 
 * IndexedDB for project documents, metadata, artwork records, and thumbnails.
 * Silent, fingerprint-deduplicated local snapshots for recovery from corruption or a bad save.
-* Dropbox App Folder backup through browser OAuth with PKCE and offline refresh.
+* Dropbox App Folder sync (with dated backups of synced projects) through browser OAuth with PKCE and offline refresh.
 * `.sightlines` package export/import for portable manual backups and sharing.
 * Static public info pages and trust/security metadata served from `public/`.
 
@@ -117,8 +118,8 @@ Provider boundary and future work:
 
 * Dropbox is the first supported cloud provider and is currently in technical pilot.
 * OneDrive and Google Drive are possible follow-on providers, not currently supported.
-* Provider state must distinguish connected, reauthorization required, and last successful backup.
-* Cloud backup is versioned file backup, not real-time collaboration or conflict-free co-editing.
+* Provider state must distinguish connected, reauthorization required, and the project's sync standing.
+* Dropbox sync is whole-project file sync, not real-time collaboration or conflict-free co-editing.
 
 See [docs/cloud-backup-providers.md](docs/cloud-backup-providers.md) for the provider
 rollout plan, OAuth constraints, permissions, and production-readiness gates.
@@ -194,8 +195,9 @@ Examples:
 * PDF document export with configurable contents (overview plan, room details, wall elevations, 3D views), automatic dimension lines, and vector output with embedded artwork.
 * Checklist export as a PDF works list or as xlsx/CSV (optional images folder) whose headers round-trip through the import wizard.
 * Bulk mat/frame editing for artwork selections with live preview.
-* Dropbox cloud backup with automatic settled-edit uploads, five retained copies per project,
-  reconnection handling, and save-status visibility.
+* Dropbox backups of synced projects (settled-edit uploads, up to five retained copies per
+  project), reconnection handling, and save-status visibility. Projects with sync off never
+  leave the device.
 * Dropbox share links (one-way snapshot handoffs that always open as a copy), a cloud project browser, and canonical cross-device sync with revision-conditional writes and whole-project conflict choices.
 * Cross-tab refresh so two tabs on the same project never overwrite each other with stale copies.
 * Consent-gated, allowlisted usage analytics and an independent crash-report preference (both off by default).

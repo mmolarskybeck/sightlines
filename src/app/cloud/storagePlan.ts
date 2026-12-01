@@ -130,9 +130,19 @@ export function storageGroupTotals(group: StorageProjectGroup): StorageGroupTota
 }
 
 // Sum of every file this app wrote (plus unrecognized app-folder files).
+// Everything under the app folder, including the shared image store.
 export function sightlinesStoredBytes(inventory: StorageInventory): number {
   return (
-    inventory.groups.reduce((sum, group) => sum + storageGroupTotals(group).totalBytes, 0) +
+    resettableStoredBytes(inventory) +
     inventory.otherFiles.reduce((sum, file) => sum + file.sizeBytes, 0)
+  );
+}
+
+// What the danger-zone reset deletes: every project's files plus the image
+// store. Unrecognized files are left out (the reset may not reach them).
+export function resettableStoredBytes(inventory: StorageInventory): number {
+  return (
+    inventory.groups.reduce((sum, group) => sum + storageGroupTotals(group).totalBytes, 0) +
+    inventory.blobs.sizeBytes
   );
 }

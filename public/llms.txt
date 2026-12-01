@@ -1,6 +1,6 @@
 # Sightlines
 
-Sightlines is a private-by-design exhibition planning tool. This is the browser-first, local-first application — no account required in v1, with optional user-controlled Dropbox backup and snapshot sharing.
+Sightlines is a private-by-design exhibition planning tool. This is the browser-first, local-first application — no account required in v1, with optional user-controlled Dropbox sync and snapshot sharing.
 
 ## Application Details
 
@@ -11,7 +11,7 @@ Sightlines is an interactive tool for curators, exhibition planners, and gallery
 - Local-first architecture: active project data stays on your device
 - No account or authentication required in v1
 - Artwork images stored locally in browser storage
-- Optional automatic backup to the user's own Dropbox app folder, sent directly from the browser
+- Optional per-project sync through the user's own Dropbox app folder, sent directly from the browser; nothing is uploaded until sync is turned on for a project
 - Optional one-link project snapshots stored in the sender's Dropbox; downloads pass through a stateless no-store relay and become independent local copies
 - Simple 3D visualization of exhibition layouts
 

@@ -838,9 +838,7 @@ describe("cloudSyncSlice", () => {
       backup: {
         configured: true,
         status: state.cloudBackupProviderStatus,
-        uploadStatus: state.cloudBackupStatus,
-        lastCloudBackupAt: state.lastCloudBackupAt,
-        pending: state.cloudBackupPending
+        uploadStatus: state.cloudBackupStatus
       },
       sync: {
         linked: state.syncMeta !== null,
