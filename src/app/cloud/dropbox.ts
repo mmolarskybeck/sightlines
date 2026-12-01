@@ -9,6 +9,7 @@ import {
   CloudBackupError,
   type CloudBackupProvider,
   type CloudBackupProviderStatus,
+  type CloudBlob,
   type CloudProjectBackup,
   type CloudProjectFolder,
   type StorageDeleteResult,
@@ -20,6 +21,12 @@ import {
   type UploadBackupInput
 } from "./provider";
 import {
+  BLOBS_FOLDER,
+  BLOB_UPLOAD_CONCURRENCY,
+  blobPath,
+  DROPBOX_FINISH_BATCH_MAX_ENTRIES,
+  dropboxContentHash,
+  isBlobHash,
   base64UrlEncode,
   buildAuthorizationCodeBody,
   buildAuthorizeUrl,
@@ -50,6 +57,7 @@ import {
   serializeDropboxApiArg,
   syncHeadPath,
   SYNC_HEAD_FILENAME,
+  SYNC_INDEX_PATH,
   SYNC_PROJECTS_FOLDER,
   type DropboxAuthRecord,
   type DropboxFileEntry
@@ -147,6 +155,12 @@ type DropboxUploadResult = {
   rev?: string;
   size?: number;
   server_modified?: string;
+};
+
+type DropboxFinishBatchEntry = {
+  ".tag": string;
+  content_hash?: string;
+  failure?: unknown;
 };
 
 type DropboxListFolderPage = {
@@ -654,6 +668,150 @@ export class DropboxCloudBackupProvider implements CloudBackupProvider {
     });
   }
 
+  // --- account-wide image store ----------------------------------------------
+
+  async listBlobHashes(): Promise<Set<string>> {
+    this.requireReadScope(SYNC_READ_SCOPE_PURPOSE);
+    return this.withReauthTracking(async () => {
+      const token = await this.accessToken();
+      const entries = await this.listFolder(token, BLOBS_FOLDER, {
+        action: "list stored images"
+      });
+      const hashes = new Set<string>();
+      for (const entry of entries) {
+        const name = entry.name.toLowerCase();
+        if (entry[".tag"] === "file" && isBlobHash(name)) hashes.add(name);
+      }
+      return hashes;
+    });
+  }
+
+  async uploadBlobs(blobs: CloudBlob[]): Promise<void> {
+    this.requireReadScope(SYNC_READ_SCOPE_PURPOSE);
+    // Validate every hash before spending any request.
+    for (const blob of blobs) blobPath(blob.sha256);
+    const unique = [...new Map(blobs.map((blob) => [blob.sha256, blob])).values()];
+    if (unique.length === 0) return;
+    await this.withReauthTracking(async () => {
+      const token = await this.accessToken();
+      for (let start = 0; start < unique.length; start += DROPBOX_FINISH_BATCH_MAX_ENTRIES) {
+        const batch = unique.slice(start, start + DROPBOX_FINISH_BATCH_MAX_ENTRIES);
+        const sessionIds: string[] = new Array(batch.length);
+        let next = 0;
+        await Promise.all(
+          Array.from({ length: Math.min(BLOB_UPLOAD_CONCURRENCY, batch.length) }, async () => {
+            while (next < batch.length) {
+              const index = next++;
+              sessionIds[index] = await this.uploadClosedSession(token, batch[index].bytes);
+            }
+          })
+        );
+        // One commit per batch: Dropbox serializes writes per namespace, so
+        // committing blobs one by one would contend for the same lock.
+        const result = await postJson<{ entries?: DropboxFinishBatchEntry[] }>(
+          token,
+          "/2/files/upload_session/finish_batch_v2",
+          {
+            entries: batch.map((blob, index) => ({
+              cursor: { session_id: sessionIds[index], offset: blob.bytes.byteLength },
+              commit: {
+                path: blobPath(blob.sha256),
+                // add + strict_conflict false: identical bytes already stored
+                // are a success; different bytes under the same name fail.
+                mode: "add",
+                autorename: false,
+                mute: true,
+                strict_conflict: false
+              }
+            }))
+          },
+          "store images"
+        );
+        const entries = result.entries ?? [];
+        if (entries.length !== batch.length) {
+          throw new CloudBackupError(
+            "transient",
+            "Could not store images: Dropbox returned an incomplete result."
+          );
+        }
+        for (let index = 0; index < batch.length; index++) {
+          const entry = entries[index];
+          if (entry[".tag"] !== "success") throw finishBatchFailureError(entry);
+          if (entry.content_hash !== (await dropboxContentHash(batch[index].bytes))) {
+            throw new CloudBackupError(
+              "transient",
+              "Could not store images: a stored image does not match its checksum."
+            );
+          }
+        }
+      }
+    });
+  }
+
+  async downloadBlob(sha256: string): Promise<Uint8Array> {
+    this.requireReadScope(SYNC_READ_SCOPE_PURPOSE);
+    const path = blobPath(sha256);
+    return this.withReauthTracking(async () => {
+      const token = await this.accessToken();
+      const response = await fetch(`${DROPBOX_CONTENT_URL}/2/files/download`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Dropbox-API-Arg": serializeDropboxApiArg({ path })
+        }
+      });
+      return ensureOkBinary(response, "download a stored image");
+    });
+  }
+
+  // --- synced-project index ---------------------------------------------------
+
+  async readSyncIndex(): Promise<{ text: string; rev: string } | null> {
+    this.requireReadScope(SYNC_READ_SCOPE_PURPOSE);
+    return this.withReauthTracking(async () => {
+      const token = await this.accessToken();
+      const response = await fetch(`${DROPBOX_CONTENT_URL}/2/files/download`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Dropbox-API-Arg": serializeDropboxApiArg({ path: SYNC_INDEX_PATH })
+        }
+      });
+      const metadata = parseDropboxApiResultHeader(
+        response.headers.get("Dropbox-API-Result")
+      );
+      let bytes: Uint8Array;
+      try {
+        bytes = await ensureOkBinary(response, "read the synced-project index");
+      } catch (error) {
+        if (error instanceof CloudBackupError && error.kind === "not-found") return null;
+        throw error;
+      }
+      if (!metadata?.rev) {
+        throw new CloudBackupError(
+          "transient",
+          "Could not read the synced-project index: Dropbox reported no revision."
+        );
+      }
+      return { text: new TextDecoder().decode(bytes), rev: metadata.rev };
+    });
+  }
+
+  async writeSyncIndex(text: string, baseRev: string | null): Promise<void> {
+    this.requireReadScope(SYNC_READ_SCOPE_PURPOSE);
+    await this.withReauthTracking(async () => {
+      const token = await this.accessToken();
+      await this.uploadSingle(token, SYNC_INDEX_PATH, new TextEncoder().encode(text), {
+        // Same guarded-write shape as the sync head: create only if absent,
+        // otherwise only over the revision this device read.
+        mode: baseRev === null ? "add" : { ".tag": "update", update: baseRev },
+        autorename: false,
+        mute: true,
+        strict_conflict: true
+      });
+    });
+  }
+
   private async downloadText(token: string, path: string): Promise<string | null> {
     const response = await fetch(`${DROPBOX_CONTENT_URL}/2/files/download`, {
       method: "POST",
@@ -887,6 +1045,34 @@ export class DropboxCloudBackupProvider implements CloudBackupProvider {
     );
   }
 
+  // An upload session holding exactly `bytes`, closed so finish_batch_v2 can
+  // commit it. Returns the session id.
+  private async uploadClosedSession(token: string, bytes: Uint8Array): Promise<string> {
+    const firstChunk = bytes.subarray(0, DROPBOX_UPLOAD_CHUNK_BYTES);
+    const onlyChunk = firstChunk.byteLength === bytes.byteLength;
+    const { session_id: sessionId } = await postContent<{ session_id: string }>(
+      token,
+      "/2/files/upload_session/start",
+      { close: onlyChunk },
+      "store an image",
+      firstChunk
+    );
+    let offset = firstChunk.byteLength;
+    while (offset < bytes.byteLength) {
+      const chunk = bytes.subarray(offset, offset + DROPBOX_UPLOAD_CHUNK_BYTES);
+      const isLast = offset + chunk.byteLength >= bytes.byteLength;
+      await postContent(
+        token,
+        "/2/files/upload_session/append_v2",
+        { cursor: { session_id: sessionId, offset }, close: isLast },
+        "store an image",
+        chunk
+      );
+      offset += chunk.byteLength;
+    }
+    return sessionId;
+  }
+
   // --- retention -----------------------------------------------------------
 
   private async reconcileProjectFolder(
@@ -1028,6 +1214,26 @@ function classifiedError(
               ? "The version in Dropbox has changed since this device last synced."
               : `Dropbox request failed (${status}).`;
   return new CloudBackupError(kind, `Could not ${action}: ${detail}`);
+}
+
+function finishBatchFailureError(entry: DropboxFinishBatchEntry): CloudBackupError {
+  const detail = JSON.stringify(entry.failure ?? entry);
+  if (detail.includes("insufficient_space")) {
+    return new CloudBackupError("quota", "Could not store images: Your Dropbox is out of space.");
+  }
+  if (detail.includes("too_many_write_operations") || detail.includes("too_many_requests")) {
+    return new CloudBackupError(
+      "rate-limit",
+      "Could not store images: Dropbox is rate-limiting backups; will retry shortly."
+    );
+  }
+  if (detail.includes("conflict")) {
+    return new CloudBackupError(
+      "transient",
+      "Could not store images: a stored image in Dropbox does not match its name."
+    );
+  }
+  return new CloudBackupError("transient", "Could not store images: Dropbox rejected the upload.");
 }
 
 function oversizeError(action: string): CloudBackupError {

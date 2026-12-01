@@ -4,7 +4,9 @@
 
 import {
   isBareProjectIdFolderName,
+  isBlobHash,
   parseProjectFolderName,
+  SYNC_INDEX_PATH,
   type DropboxFileEntry
 } from "./dropboxAuth";
 import type {
@@ -34,6 +36,7 @@ export function buildStorageInventory(
   const backupFiles: Array<{ folder: string; file: StorageFile }> = [];
   const shareFiles: Array<{ folder: string; file: StorageFile }> = [];
   const otherFiles: StorageFile[] = [];
+  const blobs = { count: 0, sizeBytes: 0 };
 
   for (const entry of entries) {
     if (entry[".tag"] === "folder") continue;
@@ -50,6 +53,12 @@ export function buildStorageInventory(
       rev: entry.rev ?? null
     };
     if (lower === STORAGE_SETTINGS_PATH) continue;
+    if (lower === SYNC_INDEX_PATH) continue;
+    if (lowerSegs.length === 2 && lowerSegs[0] === "blobs" && isBlobHash(lowerSegs[1])) {
+      blobs.count += 1;
+      blobs.sizeBytes += file.sizeBytes;
+      continue;
+    }
     if (
       lowerSegs.length === 3 &&
       lowerSegs[0] === "projects" &&
@@ -165,7 +174,7 @@ export function buildStorageInventory(
       storageGroupTotals(b).totalBytes - storageGroupTotals(a).totalBytes ||
       a.key.localeCompare(b.key)
   );
-  return { groups: list, otherFiles, usage, listedAtIso };
+  return { groups: list, blobs, otherFiles, usage, listedAtIso };
 }
 
 export function parseSpaceUsage(body: unknown): StorageUsage | null {

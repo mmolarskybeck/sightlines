@@ -61,6 +61,7 @@ function inventory(backups: StorageFile[]): StorageInventory {
         shares: [SHARE]
       }
     ],
+    blobs: { count: 0, sizeBytes: 0 },
     otherFiles: [],
     usage: { usedBytes: 1_000_000, allocatedBytes: 2_000_000 },
     listedAtIso: "2026-08-20T12:00:00.000Z"

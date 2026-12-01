@@ -1,58 +1,49 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { APP_URL } from "../consts";
-
-const description =
-  "Sightlines is a private-by-design exhibition planning tool. Draw a gallery to scale, place artworks at real dimensions, check spacing and eye lines, and preview the room in 3D—in the browser, nothing to install, no account.";
+import { APP_URL, DEFAULT_DESCRIPTION } from "../consts";
 
 const features = [
   {
     name: "Plan view",
-    body:
-      "Draw rooms and walls to scale on a drafting grid. Snapping keeps corners square and walls aligned as you sketch the space. Connect adjoining rooms with doors and windows.",
+    body: "Draw rooms, walls, doors, and windows to scale. Quickly toggle between plan, elevation, and 3D views.",
   },
   {
     name: "Wall elevations",
-    body:
-      "See each wall face-on and place works at exact heights. Centerlines, snapping, and measured spacing help you keep a consistent hanging height across a space.",
+    body: "Set hanging heights, align works, and measure spacing. Group works together with intelligent snapping.",
   },
   {
     name: "Artwork checklist",
-    body:
-      "Add artworks one at a time, or bring in a whole checklist from an existing spreadsheet. Drag a work onto the wall or floor, and it appears correctly scaled in the plan.",
+    body: "Import a spreadsheet or add works individually, then place them on the wall or floor. Adjust artwork metadata and specify framing, matting, or pedestals.",
   },
   {
     name: "3D preview",
-    body:
-      "Step into the room from a visitor's point of view to check sightlines and spatial flow before anything is hung, then walk back to the plan to adjust.",
+    body: "Step into the gallery space and explore the layout from a visitor’s perspective. Then iterate on what you've designed so far.",
   },
   {
-    name: "Portable projects",
-    body:
-      "Export your work as a polished PDF or move it between devices as a .sightlines file. For automatic backup, connect your own Dropbox account.",
+    name: "Save and export",
+    body: "Export your floorplan, elevations, 3D views as a PDF you can share. Or export the checklist itself, in spreadsheet of PDF form. Connect your Dropbox account for backup.",
   },
 ];
 ---
 
-<BaseLayout description={description}>
+<BaseLayout description={DEFAULT_DESCRIPTION}>
   <main class="landing">
     <section class="hero">
       <div class="hero-copy">
-        <p class="kicker rise" style="--i: 0">Exhibition planning, drawn to scale</p>
+        <p class="hero-eyebrow rise" style="--i: 0">Exhibition planning, drawn to scale</p>
         <h1 class="hero-title rise" style="--i: 1">
-          Lay out an exhibition, before anything touches the wall
+          Lay out an exhibition before anything touches the wall
         </h1>
         <p class="hero-sub rise" style="--i: 2">
-          Sightlines is a visual planning tool for art exhibitions. Draw each gallery, place artworks at their real dimensions, check
-          spacing and alignment, and preview the flow in 3D. It runs entirely in
-          your browser, so there's nothing to install, and no account needed.
+          Sightlines is a visual planning tool for art exhibitions. Draw gallery floor plans, arrange artworks at their actual dimensions on each wall elevation,
+          and preview your exhibition in 3D.
         </p>
         <div class="hero-actions rise" style="--i: 3">
           <a class="btn btn-primary" href={APP_URL}>Open the app</a>
-          <a class="btn btn-quiet" href="/about">Who made this?</a>
+          <a class="hero-about" href="/about">About Sightlines</a>
         </div>
         <p class="hero-note rise" style="--i: 4">
-          Free to use · no sign-up · projects stored on your device
+          Free to use · No installation or sign-up
         </p>
       </div>
 
@@ -153,13 +144,10 @@ const features = [
     </section>
 
     <section class="features" aria-labelledby="features-h">
-      <h2 id="features-h" class="section-title">
-        Many ways of thinking, one project
-      </h2>
+      <h2 id="features-h" class="section-title">Plan, arrange, and preview</h2>
       <p class="section-lede">
-        Exhibition work is non-linear. Sometimes the checklist comes first,
-        sometimes the floorplan does. Sightlines lets you move between spatial and
-        checklist thinking without losing precision.
+        Start with a room or a checklist. Move between plan, elevation, and 3D
+        as the exhibition takes shape.
       </p>
 
       <ol class="feature-list">
@@ -221,47 +209,35 @@ const features = [
     </section>
 
     <section class="privacy-strip" aria-labelledby="privacy-h">
-      <div class="privacy-inner">
-        <div class="privacy-lead">
-          <h2 id="privacy-h">Private by design</h2>
-          <p>
-            No accounts required. Your floorplans,
-            artwork details, and images are stored in your own browser. Optional cloud
-            backup goes straight from your device to your own Dropbox—we
-            never see your project data. Exhibition plans and artwork images are sensitive
-            materials, and Sightlines lets you keep them secure.
-          </p>
-          <p class="privacy-links">
-            <a href="/privacy">Read the privacy page</a>
-            <span aria-hidden="true">·</span>
-            <a href="/security">Review the security notes</a>
-          </p>
-        </div>
-        <ul class="privacy-points">
-          <li>No sign-up or user accounts</li>
-          <li>Your projects stay private</li>
-          <li>Keep your work on your device or in your own Dropbox account</li>
-          <li>In-app analytics only if you allow them</li>
-        </ul>
+      <div class="privacy-lead">
+        <h2 id="privacy-h" class="section-title">Private by design</h2>
+        <p>
+          Your floor plans, artwork details, and images are saved in your browser.
+          Export a project file or connect your own Dropbox for backup.
+          Sightlines does not keep a server-side copy of your work.
+        </p>
+        <a href="/privacy">Privacy &amp; security</a>
       </div>
+      <ul class="privacy-points">
+        <li>No sign-up or user accounts</li>
+        <li>Optional connection to your own Dropbox</li>
+        <li>In-app analytics you can easily turn off</li>
+      </ul>
     </section>
 
     <section class="audience" aria-labelledby="audience-h">
-      <h2 id="audience-h" class="section-title">Who it's for</h2>
-      <p class="audience-copy">
-        Built for <strong>curators</strong>, <strong>artists</strong>,
-        <strong>gallerists</strong>, <strong>small museum teams</strong>, or anyone who moves between a checklist and a floor plan, and needs measurements to be trustworthy. Because there is nothing to install, it
-        works even on museum and university computers where you can't install
-        software yourself.
+      <h2 id="audience-h" class="section-title">Who it’s for</h2>
+      <p>
+        For curators, artists, gallerists, and museum teams working out what goes
+        where. Sightlines runs in your browser, including on managed institutional devices where
+        you can’t install software.
       </p>
     </section>
 
-    <section class="closing">
-      <h2 class="closing-title">Open Sightlines and draw your first room.</h2>
-      <p class="closing-sub">
-        No sign-up. The app opens straight to an empty plan.
-      </p>
-      <a class="btn btn-primary btn-lg" href={APP_URL}>Open the app</a>
+    <section class="closing" aria-labelledby="closing-h">
+      <h2 id="closing-h">Draw your first room.</h2>
+      <p>Open Sightlines and start planning your exhibition.</p>
+      <a class="btn btn-primary" href={APP_URL}>Open the app</a>
     </section>
   </main>
 </BaseLayout>
@@ -300,22 +276,6 @@ const features = [
     background: var(--primary-strong);
   }
 
-  .btn-quiet {
-    color: var(--primary-strong);
-    border-color: var(--line);
-    background: oklch(1 0 0);
-  }
-
-  .btn-quiet:hover {
-    border-color: var(--primary);
-    background: var(--primary-wash);
-  }
-
-  .btn-lg {
-    padding: 14px 26px;
-    font-size: 1rem;
-  }
-
   .section-title {
     margin: 0 0 14px;
     font-family: var(--font-brand);
@@ -327,7 +287,7 @@ const features = [
   }
 
   .section-lede {
-    max-width: 62ch;
+    max-width: 58ch;
     margin: 0;
     color: var(--muted);
     font-size: 1.0625rem;
@@ -345,12 +305,12 @@ const features = [
     padding: clamp(48px, 8vw, 96px) 0 clamp(40px, 6vw, 72px);
   }
 
-  .kicker {
+  .hero-eyebrow {
     margin: 0 0 18px;
-    color: var(--faint);
+    color: var(--muted);
     font-size: 0.75rem;
     font-weight: 560;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
   }
 
@@ -376,8 +336,13 @@ const features = [
   .hero-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
+    align-items: center;
+    gap: 16px 24px;
     margin-bottom: 22px;
+  }
+
+  .hero-about {
+    font-size: 0.9375rem;
   }
 
   .hero-note {
@@ -530,119 +495,78 @@ const features = [
     text-wrap: pretty;
   }
 
-  /* ---- Private by design ------------------------------------------ */
+  /* ---- Privacy, audience, and final action -------------------------- */
 
   .privacy-strip {
-    margin: 0 -24px;
-    padding: clamp(44px, 6vw, 72px) 24px;
-    background: var(--primary-wash);
-    border-top: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-  }
-
-  .privacy-inner {
-    max-width: 1040px;
-    margin: 0 auto;
     display: grid;
     grid-template-columns: 1.3fr 1fr;
+    align-items: center;
     gap: clamp(28px, 5vw, 64px);
-    align-items: start;
-  }
-
-  .privacy-lead h2 {
-    margin: 0 0 14px;
-    font-family: var(--font-brand);
-    font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2rem);
-    font-weight: 640;
-    line-height: 1.12;
-    letter-spacing: -0.015em;
+    margin: 0 -24px;
+    padding: clamp(40px, 5vw, 64px) 24px;
+    background: var(--primary-wash);
+    border-block: 1px solid var(--line);
   }
 
   .privacy-lead p {
-    max-width: 58ch;
-    margin: 0 0 14px;
-    color: var(--foreground);
+    margin: 0 0 18px;
     font-size: 1rem;
     line-height: 1.64;
     text-wrap: pretty;
   }
 
-  .privacy-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    align-items: baseline;
-    font-size: 0.9375rem;
-  }
-
-  .privacy-links span {
-    color: var(--faint);
-  }
-
   .privacy-points {
     list-style: none;
-    margin: 6px 0 0;
+    margin: 0;
     padding: 0;
-    display: grid;
-    gap: 0;
+    background: white;
     border: 1px solid var(--line);
-    background: oklch(1 0 0);
   }
 
   .privacy-points li {
-    padding: 13px 16px;
+    padding: 16px 20px;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .privacy-points li + li {
     border-top: 1px solid var(--line-soft);
-    font-size: 0.9063rem;
-    line-height: 1.4;
-    color: var(--foreground);
   }
-
-  .privacy-points li:first-child {
-    border-top: none;
-  }
-
-  /* ---- Audience ---------------------------------------------------- */
 
   .audience {
-    padding: clamp(44px, 6vw, 72px) 0;
+    padding: clamp(40px, 5vw, 64px) 0;
   }
 
-  .audience-copy {
-    max-width: 68ch;
-    margin: 14px 0 0;
-    font-size: 1.125rem;
-    line-height: 1.62;
-    color: var(--foreground);
+  .audience p {
+    max-width: 65ch;
+    margin: 0;
+    color: var(--muted);
+    font-size: 1.0625rem;
+    line-height: 1.65;
     text-wrap: pretty;
   }
 
-  .audience-copy strong {
-    font-weight: 560;
-  }
-
-  /* ---- Closing CTA ------------------------------------------------- */
-
   .closing {
-    text-align: center;
-    padding: clamp(56px, 8vw, 104px) 0 clamp(64px, 9vw, 112px);
     border-top: 1px solid var(--line);
+    padding: clamp(48px, 6vw, 80px) 0;
+    text-align: center;
   }
 
-  .closing-title {
-    max-width: 20ch;
-    margin: 0 auto 12px;
+  .closing h2 {
+    margin: 0 0 14px;
     font-family: var(--font-brand);
-    font-size: clamp(1.6rem, 1.1rem + 2.2vw, 2.4rem);
+    font-size: clamp(1.75rem, 1.2rem + 2vw, 2.5rem);
     font-weight: 650;
+    letter-spacing: -0.02em;
     line-height: 1.1;
-    letter-spacing: -0.018em;
     text-wrap: balance;
   }
 
-  .closing-sub {
+  .closing p {
     margin: 0 0 26px;
     color: var(--muted);
     font-size: 1rem;
+    line-height: 1.6;
   }
 
   /* ---- Entrance motion -------------------------------------------- */
@@ -678,11 +602,7 @@ const features = [
       padding-top: clamp(36px, 8vw, 64px);
     }
 
-    .hero-figure {
-      order: -1;
-    }
-
-    .privacy-inner {
+    .privacy-strip {
       grid-template-columns: 1fr;
     }
   }

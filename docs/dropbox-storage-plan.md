@@ -442,6 +442,44 @@ algorithm, and the Basic-plan quota figure.
   first), shared-link metadata (`sharing.read`), and the quota-full flow beyond
   "deletes do not need space".
 
+## Phase 3a as built (2026-11-30): thin heads and `/blobs`
+
+- Push (`cloudSyncSlice.writeHead`): `buildThinPackage` (src/domain/package/thinPackage.ts)
+  splits the ordinary display package into a manifest-only zip with `schemaVersion: 2`
+  and its distinct tier blobs. `ensureBlobsStored` (src/app/cloud/thinHead.ts) lists
+  `/blobs` and uploads only the missing blobs: closed upload sessions (4 at a time),
+  then one `finish_batch_v2` per ≤1000 with `add`, `autorename:false` and
+  `strict_conflict:false`, checking each `content_hash`. After that the head is written
+  with the existing rev-conditional upload, and the blobs are re-checked best-effort
+  (the post-publish verify).
+- Pull and open (`pullHead`, `openFromSyncHead`): `hydrateSyncHeadBytes` resolves each
+  ref from this device first (the manifest's asset ids, display and thumbnail tiers,
+  hashed) and then from `/blobs` (4 at a time). It verifies size and SHA-256 and
+  re-zips an in-memory v1 package for the unchanged import pipeline. Bounds are
+  checked before any download: ≤4095 refs, total ≤ `maxDownloadBytes`, each ≤256 MB.
+- A v1 head (written by an older tab, or a stale tab's "Keep this device's version")
+  passes through. A raw thin file imported by hand gets a "Projects in Dropbox" message.
+- The storage manager reports `/blobs` as one "Images used by synced copies" line and
+  never offers it for deletion. There is no `/trash` fallback yet, because no collector
+  exists.
+- Migration is implicit: each project's next push writes a thin head. Legacy `/backups`
+  and shares are untouched.
+- Synced-project index (`/projects/index.json`, src/app/cloud/syncIndex.ts): a display
+  cache with `{title, roomCount, artworkCount, headRev, headServerModifiedIso}` per
+  project, so the "In Dropbox" list can title head rows. After a push has been recorded,
+  the index is updated with a rev-conditional read-modify-write (3 tries). Any failure
+  is swallowed and never affects sync status. A delayed write for an older head
+  revision is refused by `headServerModifiedIso`. Readers trust an entry only when its
+  `headRev` matches the listed head. For other heads they read the head itself, ≤1 MB
+  and thin only, at most 24 per listing, 4 at a time, cached by id and rev for the
+  session, and write the result back as a repair. Legacy heads over 1 MB keep the
+  "Synced project <id8>" label. A head row's title now prefers the summary over the
+  backup folder name.
+- Not built yet (phase 3b): thin recovery versions at `/recovery/<id>/` with spaced
+  retention, and retiring legacy backups. Also unmeasured: real Dropbox
+  `finish_batch_v2` and `content_hash` behavior, and first-open request cost, on a
+  disposable account.
+
 ## External references to recheck before implementation
 
 - [Dropbox App Folder permissions](https://www.dropbox.com/developers/reference/developer-guide)

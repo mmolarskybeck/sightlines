@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { blobPath, dropboxContentHash } from "./dropboxAuth";
 import {
   base64UrlEncode,
   buildAuthorizeUrl,
@@ -319,5 +321,29 @@ describe("retention selection", () => {
       entry("a", "2026-07-01T00:00:00Z")
     ];
     expect(selectBackupsToPrune(entries, 0)).toEqual(["/backups/p/a"]);
+  });
+});
+
+describe("blob store helpers", () => {
+  it("builds blob paths only from valid hashes", () => {
+    expect(blobPath("a".repeat(64))).toBe("/blobs/" + "a".repeat(64));
+    expect(() => blobPath("../x")).toThrow(RangeError);
+    expect(() => blobPath("A".repeat(64))).toThrow(RangeError);
+    expect(() => blobPath("a".repeat(63))).toThrow(RangeError);
+  });
+
+  it("computes the Dropbox content hash of empty bytes", async () => {
+    expect(await dropboxContentHash(new Uint8Array())).toBe(
+      createHash("sha256").update(Buffer.alloc(0)).digest("hex")
+    );
+  });
+
+  it("hashes each 4 MB block then the concatenated digests", async () => {
+    const block = 4 * 1024 * 1024;
+    const bytes = new Uint8Array(block + 5).fill(7);
+    const d1 = createHash("sha256").update(bytes.subarray(0, block)).digest();
+    const d2 = createHash("sha256").update(bytes.subarray(block)).digest();
+    const expected = createHash("sha256").update(Buffer.concat([d1, d2])).digest("hex");
+    expect(await dropboxContentHash(bytes)).toBe(expected);
   });
 });

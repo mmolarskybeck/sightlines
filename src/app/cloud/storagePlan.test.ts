@@ -17,7 +17,7 @@ function group(overrides: Partial<StorageProjectGroup>): StorageProjectGroup {
 }
 
 function inventory(groups: StorageProjectGroup[]): StorageInventory {
-  return { groups, otherFiles: [], usage: null, listedAtIso: "now" };
+  return { groups, blobs: { count: 0, sizeBytes: 0 }, otherFiles: [], usage: null, listedAtIso: "now" };
 }
 
 const folderA = {

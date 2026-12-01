@@ -334,6 +334,104 @@ describe("cloudSyncSlice", () => {
       expect(snapshots[0]?.projectTitle).toBe("On this device");
     });
 
+    it("writes a thin head whose manifest references images by hash", async () => {
+      const { provider, project } = await bootLinked();
+      const { readSightlinesZip } = await import("../../domain/package/zipPackage");
+      const files = await readSightlinesZip(provider.heads.get(project.id)!.bytes);
+      expect(Object.keys(files)).toEqual(["manifest.json"]);
+      const manifest = JSON.parse(new TextDecoder().decode(files["manifest.json"]));
+      expect(manifest.schemaVersion).toBe(2);
+    });
+
+    it("records the pushed head in the synced-project index", async () => {
+      const writes: string[] = [];
+      const provider = makeSyncProvider();
+      provider.writeSyncIndex = async (text) => {
+        writes.push(text);
+      };
+      const store = await bootStore(provider);
+      await store.getState().enableProjectSync();
+      const project = store.getState().project!;
+
+      const index = JSON.parse(writes.at(-1)!);
+      expect(index.projects[project.id]).toMatchObject({
+        title: "On this device",
+        headRev: provider.heads.get(project.id)!.rev
+      });
+    });
+
+    it("reports synced even when the index cannot be written", async () => {
+      const provider = makeSyncProvider();
+      provider.writeSyncIndex = async () => {
+        throw new CloudBackupError("transient", "index down");
+      };
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const store = await bootStore(provider);
+      await store.getState().enableProjectSync();
+
+      expect(store.getState().syncStatus).toBe("synced");
+      expect(store.getState().syncError ?? null).toBeNull();
+      warn.mockRestore();
+    });
+
+    it("pulls a thin head written by the other device", async () => {
+      const { provider, store, project } = await bootLinked();
+      const { buildThinPackage } = await import("../../domain/package/thinPackage");
+      const thin = await buildThinPackage({
+        project: { ...project, title: "Thin from elsewhere" },
+        libraryArtworks: [],
+        mode: "display",
+        getAsset: (id) => assetRepository.getAsset(id),
+        getBlob: (key) => assetRepository.getBlob(key)
+      });
+      provider.setHead(project.id, thin.zip, "rev-remote-thin");
+
+      await store.getState().checkProjectSync();
+
+      expect(store.getState().project?.title).toBe("Thin from elsewhere");
+      expect((await syncMetaRepository.get(project.id))?.lastAcceptedRev).toBe("rev-remote-thin");
+      expect(store.getState().syncStatus).toBe("synced");
+    });
+
+    it("keeps this device's copy when a thin head's images are missing", async () => {
+      const { provider, store, project } = await bootLinked();
+      const sha = "a".repeat(64);
+      const { writeSightlinesZip } = await import("../../domain/package/zipPackage");
+      const v1 = await createSightlinesPackage({
+        project: { ...project, title: "Incomplete" },
+        libraryArtworks: [],
+        mode: "display",
+        getAsset: (id) => assetRepository.getAsset(id),
+        getBlob: (key) => assetRepository.getBlob(key)
+      });
+      const manifest = {
+        ...v1.manifest,
+        schemaVersion: 2,
+        assets: [
+          {
+            assetId: "asset-missing",
+            mimeType: "image/webp",
+            tiers: [
+              { tier: "display", path: `assets/${sha}.webp`, sha256: sha, byteSize: 4, mimeType: "image/webp" }
+            ]
+          }
+        ]
+      };
+      const zip = await writeSightlinesZip([
+        { path: "manifest.json", bytes: new TextEncoder().encode(JSON.stringify(manifest)), compression: "deflate" }
+      ]);
+      provider.setHead(project.id, zip, "rev-remote-broken");
+      provider.downloadBlob = async () => {
+        throw new CloudBackupError("not-found", "path/not_found");
+      };
+
+      await store.getState().checkProjectSync();
+
+      expect(store.getState().project?.title).toBe("On this device");
+      expect((await syncMetaRepository.get(project.id))?.lastAcceptedRev).not.toBe("rev-remote-broken");
+      expect(store.getState().syncStatus).toBe("error");
+    });
+
     it("parks a whole-project conflict when both sides moved, writing nothing", async () => {
       const { provider, store, project } = await bootLinked();
       await seedRemoteEdit(provider, project, "From the other device", "rev-remote-2");

@@ -22,6 +22,12 @@ import {
   type CloudProjectFolder,
   type SyncHeadListing
 } from "../cloud/provider";
+import {
+  resolveSyncHeadSummaries,
+  updateSyncIndex,
+  type HeadSummaryCache
+} from "../cloud/syncIndex";
+import { hydrateSyncHeadBytes } from "../cloud/thinHead";
 import type { AppState, AppStoreDeps } from "../store";
 import { providerStatusPatch } from "./cloudBackupSlice";
 
@@ -113,6 +119,31 @@ export function createCloudProjectsSlice(
   // Shared tail of a failed backup/head download: mirror provider status
   // (flipping into reauth-required on that kind), toast the surface-specific
   // message, and refresh the listing when the file it claimed existed is gone.
+  // Summaries read from heads this session, keyed by project id + rev.
+  const headSummaryCache: HeadSummaryCache = new Map();
+
+  // Attach titles/counts to the listed heads from the synced-project index,
+  // reading a bounded number of small heads the index lacks, then write those
+  // back as a repair. Display only: every failure leaves rows unlabeled.
+  async function labelSyncHeads(
+    active: CloudBackupProvider,
+    headList: SyncHeadListing[]
+  ): Promise<void> {
+    const { heads, repairs } = await resolveSyncHeadSummaries(
+      active,
+      headList,
+      headSummaryCache
+    );
+    // A newer listing (or a disconnect) replaced this one meanwhile.
+    if (get().cloudSyncHeads !== headList) return;
+    set({ cloudSyncHeads: heads });
+    try {
+      await updateSyncIndex(active, repairs);
+    } catch (error) {
+      console.warn("Could not update the synced-project index", error);
+    }
+  }
+
   async function reportOpenFailure(
     active: CloudBackupProvider,
     error: unknown,
@@ -176,7 +207,25 @@ export function createCloudProjectsSlice(
       return false;
     }
 
-    const buffer = toStandaloneArrayBuffer(downloaded.bytes);
+    // A thin head's images come from this device where it has them, then
+    // from the account's /blobs store; a v1 head passes through.
+    let hydrated: Uint8Array;
+    try {
+      hydrated = await hydrateSyncHeadBytes(active, deps.assetRepository, downloaded.bytes);
+    } catch (error) {
+      if (error instanceof CloudBackupError) {
+        await reportOpenFailure(active, error, getCloudSyncOpenErrorMessage);
+      } else {
+        toast.error(
+          error instanceof Error && error.message
+            ? error.message
+            : getCloudSyncOpenErrorMessage("transient")
+        );
+      }
+      return false;
+    }
+
+    const buffer = toStandaloneArrayBuffer(hydrated);
 
     // `link`, never `replace`: there is no local project to supersede here, so
     // the commit only seeds the sync bookkeeping (rev + fingerprint) that makes
@@ -266,15 +315,17 @@ export function createCloudProjectsSlice(
         active.listSyncHeads()
       ]);
 
-      set({
-        // A failed heads listing reads as "not listed", not as "no project is
-        // synced": claiming the latter would quietly offer a plain restore for
-        // a project this device could have linked to.
-        cloudSyncHeads: heads.status === "fulfilled" ? heads.value : null
-      });
+      // A failed heads listing reads as "not listed", not as "no project is
+      // synced": claiming the latter would quietly offer a plain restore for
+      // a project this device could have linked to.
+      const headList = heads.status === "fulfilled" ? heads.value : null;
+      set({ cloudSyncHeads: headList });
 
       if (folders.status === "fulfilled") {
         set({ cloudProjects: folders.value, cloudProjectsStatus: "loaded" });
+        // Titles arrive after the rows: the list is usable from the listing
+        // alone, and labels are a display cache (syncIndex.ts).
+        if (headList && headList.length > 0) await labelSyncHeads(active, headList);
         return;
       }
       const kind =
