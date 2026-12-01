@@ -53,7 +53,7 @@ export function makeFakeCloudBackupProvider(
       return [];
     },
     async getStorageInventory() {
-      return { groups: [], otherFiles: [], usage: null, listedAtIso: "2026-01-01T00:00:00.000Z" };
+      return { groups: [], blobs: { count: 0, sizeBytes: 0 }, otherFiles: [], usage: null, listedAtIso: "2026-01-01T00:00:00.000Z" };
     },
     async deleteStorageFiles(files) {
       return files.map((file) => ({ path: file.path, outcome: "deleted" as const }));
@@ -62,6 +62,17 @@ export function makeFakeCloudBackupProvider(
       return null;
     },
     async writeStorageSettings() {},
+    async listBlobHashes() {
+      return new Set<string>();
+    },
+    async uploadBlobs() {},
+    async downloadBlob() {
+      throw new Error("fake provider has no blobs");
+    },
+    async readSyncIndex() {
+      return null;
+    },
+    async writeSyncIndex() {},
     ...overrides
   };
 }

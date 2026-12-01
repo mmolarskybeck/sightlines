@@ -18,7 +18,10 @@
 // account id, or a project with no sync metadata.
 
 import { newId } from "../../domain/id";
-import { buildProjectPackage } from "../../domain/package/packageService";
+import { SIGHTLINES_PACKAGE_MIME_TYPE } from "../../domain/package/packageService";
+import { buildThinPackage } from "../../domain/package/thinPackage";
+import { summarizeProject, updateSyncIndex } from "../cloud/syncIndex";
+import { ensureBlobsStored, hydrateSyncHeadBytes } from "../cloud/thinHead";
 import type { Project } from "../../domain/project";
 import {
   SYNC_PROTOCOL_VERSION,
@@ -486,18 +489,22 @@ export function createCloudSyncSlice(
     const previous = get().syncMeta;
     set({ syncStatus: "pushing", ...NO_ERROR });
     try {
-      const { blob } = await buildProjectPackage({
+      // A thin head (storage plan phase 3): the manifest references image
+      // tiers by hash and the bytes live once per account in /blobs. Display
+      // tier, the same fidelity auto-backup and shares use (originals stay on
+      // the device that has them).
+      const { zip, blobs } = await buildThinPackage({
         project,
         libraryArtworks: get().libraryArtworks,
-        // Display tier, the same package auto-backup and shares build: v1 sync's
-        // stated fidelity promise (originals stay on the device that has them).
         mode: "display",
         getAsset: (assetId) => deps.assetRepository.getAsset(assetId),
         getBlob: (key) => deps.assetRepository.getBlob(key)
       });
+      // Every referenced blob is stored before the head that references it.
+      await ensureBlobsStored(active, blobs);
       const head = await active.uploadSyncHead({
         projectId: project.id,
-        blob,
+        blob: new Blob([zip.slice()], { type: SIGHTLINES_PACKAGE_MIME_TYPE }),
         baseRev
       });
 
@@ -517,6 +524,15 @@ export function createCloudSyncSlice(
       };
       if (!(await saveMeta(binding, next))) return "failed";
 
+      // Post-publish verify: re-check the blobs the new head references and
+      // restore any that vanished in the meantime. Best-effort here — the head
+      // is already written, and the next push verifies again.
+      try {
+        await ensureBlobsStored(active, blobs);
+      } catch (error) {
+        console.warn("Synced copy written; re-checking its images failed", error);
+      }
+
       const current = get().project;
       if (!current || !authorized(binding)) {
         // The push really happened and its lineage is recorded above — but the
@@ -533,6 +549,24 @@ export function createCloudSyncSlice(
         ...NO_ERROR,
         syncConflict: null
       });
+      // The synced-project index labels this head in other devices' Dropbox
+      // lists. Only after the push is recorded and painted: an index failure
+      // must never read as a failed sync. Summarized from the BUILT project,
+      // so the entry describes exactly the revision just written.
+      try {
+        await updateSyncIndex(active, [
+          {
+            projectId: project.id,
+            entry: {
+              ...summarizeProject(project),
+              headRev: head.rev,
+              headServerModifiedIso: head.serverModifiedIso
+            }
+          }
+        ]);
+      } catch (error) {
+        console.warn("Synced copy written; updating the project index failed", error);
+      }
       return "ok";
     } catch (error) {
       const kind = errorKind(error);
@@ -622,7 +656,34 @@ export function createCloudSyncSlice(
       return;
     }
 
-    const buffer = toStandaloneArrayBuffer(downloaded.bytes);
+    let hydrated: Uint8Array;
+    try {
+      hydrated = await hydrateSyncHeadBytes(active, deps.assetRepository, downloaded.bytes);
+    } catch (error) {
+      if (!authorized(binding)) {
+        await abandon();
+        return;
+      }
+      if (errorKind(error) === "rate-limit") {
+        set({ syncStatus: "pending" });
+        return;
+      }
+      set({
+        ...mirrorProviderStatus(),
+        ...errorFor(
+          binding.projectId,
+          errorMessage(error, "The Dropbox version could not be downloaded.")
+        )
+      });
+      return;
+    }
+
+    if (!authorized(binding)) {
+      await abandon();
+      return;
+    }
+
+    const buffer = toStandaloneArrayBuffer(hydrated);
 
     const accepted = await get().importSyncHeadPackage(buffer, {
       replace: {

@@ -111,6 +111,7 @@ const INVENTORY: StorageInventory = {
       shares: []
     }
   ],
+  blobs: { count: 0, sizeBytes: 0 },
   otherFiles: [],
   usage: { usedBytes: 1_000_000_000, allocatedBytes: 2_000_000_000 },
   listedAtIso: "2026-08-20T12:00:00.000Z"
@@ -261,5 +262,10 @@ describe("CloudStorageDialog", () => {
   it("shows a loading state before the first listing", () => {
     seed({ cloudStorage: null, cloudStorageStatus: "loading" });
     expect(screen.getByText("Reading your Dropbox…")).toBeInTheDocument();
+  });
+
+  it("summarizes the shared image store", () => {
+    seed({ cloudStorage: { ...INVENTORY, blobs: { count: 3, sizeBytes: 3_000_000 } } });
+    expect(screen.getByText(/Images used by synced copies: 3 images/)).toBeInTheDocument();
   });
 });

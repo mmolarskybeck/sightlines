@@ -346,6 +346,9 @@ describe("cloudProjectsSlice", () => {
       const provider = makeFakeProvider({ heads: async () => HEADS });
       const store = await bootStore(provider);
       await store.getState().refreshCloudProjects();
+      // The listing reads small heads for their titles (syncIndex.ts); these
+      // tests count only the downloads the OPEN makes.
+      provider.headDownloads.length = 0;
       return { store, provider };
     }
 
@@ -493,6 +496,9 @@ describe("cloudProjectsSlice", () => {
       const provider = makeFakeProvider({ heads: async () => [LONE_HEAD], ...options });
       const store = await bootStore(provider);
       await store.getState().refreshCloudProjects();
+      // The listing reads small heads for their titles (syncIndex.ts); these
+      // tests count only the downloads the OPEN makes.
+      provider.headDownloads.length = 0;
       return { store, provider };
     }
 
@@ -515,9 +521,68 @@ describe("cloudProjectsSlice", () => {
 
     // The row disables on the same field the folder rows use, keyed so the two
     // namespaces can never be mistaken for each other.
+    it("labels the head from the synced-project index without downloading it", async () => {
+      const provider = makeFakeProvider({ heads: async () => [LONE_HEAD] });
+      provider.readSyncIndex = async () => ({
+        rev: "index-rev",
+        text: JSON.stringify({
+          version: 1,
+          projects: {
+            [LONE_HEAD_PROJECT_ID]: {
+              title: "Spring Hang",
+              roomCount: 2,
+              artworkCount: 9,
+              headRev: LONE_HEAD.rev,
+              headServerModifiedIso: LONE_HEAD.serverModifiedIso
+            }
+          }
+        })
+      });
+      const store = await bootStore(provider);
+      await store.getState().refreshCloudProjects();
+
+      expect(store.getState().cloudSyncHeads?.[0]?.summary?.title).toBe("Spring Hang");
+      expect(provider.headDownloads).toEqual([]);
+    });
+
+    it("reads a head the index lacks and repairs the index", async () => {
+      const { writeSightlinesZip } = await import("../../domain/package/zipPackage");
+      const zip = await writeSightlinesZip([
+        {
+          path: "manifest.json",
+          bytes: new TextEncoder().encode(
+            JSON.stringify({
+              schemaVersion: 2,
+              project: { title: "From the head", floor: { rooms: [{}] }, checklistArtworkIds: [] },
+              assets: []
+            })
+          ),
+          compression: "deflate"
+        }
+      ]);
+      const writes: Array<{ text: string; baseRev: string | null }> = [];
+      const provider = makeFakeProvider({
+        heads: async () => [LONE_HEAD],
+        downloadHead: async () => ({ bytes: zip, rev: LONE_HEAD.rev })
+      });
+      provider.writeSyncIndex = async (text, baseRev) => {
+        writes.push({ text, baseRev });
+      };
+      const store = await bootStore(provider);
+      await store.getState().refreshCloudProjects();
+
+      expect(store.getState().cloudSyncHeads?.[0]?.summary?.title).toBe("From the head");
+      expect(writes).toHaveLength(1);
+      expect(JSON.parse(writes[0]!.text).projects[LONE_HEAD_PROJECT_ID].headRev).toBe(LONE_HEAD.rev);
+    });
+
     it("claims the open under the row's own key", async () => {
       let release: (() => void) | null = null;
+      // Over the 1 MB summary-read limit, so the listing leaves this head
+      // alone and the held download below belongs to the open.
+      const bigHead = { ...LONE_HEAD, sizeBytes: 2 * 1024 * 1024 };
       const { store } = await bootWithLoneHead({
+        heads: async () => [bigHead],
         downloadHead: () =>
           new Promise((resolve) => {
             release = () => resolve({ bytes: new Uint8Array([1]), rev: "head-rev-1" });
@@ -525,7 +590,7 @@ describe("cloudProjectsSlice", () => {
       });
       store.setState({ importSyncHeadPackage: vi.fn().mockResolvedValue(true) });
 
-      const open = store.getState().openCloudSyncedProject(LONE_HEAD);
+      const open = store.getState().openCloudSyncedProject(bigHead);
       await Promise.resolve();
       expect(store.getState().cloudProjectOpening).toBe(
         getCloudSyncRowKey(LONE_HEAD_PROJECT_ID)

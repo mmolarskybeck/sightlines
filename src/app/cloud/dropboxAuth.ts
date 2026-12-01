@@ -7,6 +7,7 @@
 // full-page PKCE redirect with token_access_type=offline, refresh via a direct
 // POST carrying only client_id (no secret).
 
+import { sha256Hex } from "../../domain/assets/sha256";
 import type { CloudErrorKind } from "./provider";
 
 export const DROPBOX_AUTHORIZE_URL = "https://www.dropbox.com/oauth2/authorize";
@@ -316,6 +317,11 @@ export function syncHeadPath(projectId: string): string {
   return `${SYNC_PROJECTS_FOLDER}/${projectId}/${SYNC_HEAD_FILENAME}`;
 }
 
+// The synced-project index (src/app/cloud/syncIndex.ts): a display cache of
+// titles and counts. One level deep, so head listings never mistake it for a
+// project folder.
+export const SYNC_INDEX_PATH = `${SYNC_PROJECTS_FOLDER}/index.json`;
+
 export function isProjectFolderName(name: string, projectId: string): boolean {
   return (
     name === projectId ||
@@ -389,4 +395,42 @@ export function selectBackupsToPrune(
     });
   if (files.length <= keep) return [];
   return files.slice(0, files.length - keep).map((entry) => entry.path_lower!);
+}
+
+// --- account-wide image store (docs/dropbox-storage-plan.md phase 3) -------
+export const BLOBS_FOLDER = "/blobs";
+// Dropbox content_hash block size.
+export const DROPBOX_CONTENT_HASH_BLOCK_BYTES = 4 * 1024 * 1024;
+// upload_session/finish_batch_v2 accepts at most 1000 entries per call.
+export const DROPBOX_FINISH_BATCH_MAX_ENTRIES = 1000;
+export const BLOB_UPLOAD_CONCURRENCY = 4;
+
+export function isBlobHash(value: string): boolean {
+  return /^[0-9a-f]{64}$/.test(value);
+}
+
+// The only way a blob path is built: from a validated hash, never from a
+// caller-supplied path string.
+export function blobPath(sha256: string): string {
+  if (!isBlobHash(sha256)) throw new RangeError("invalid blob hash");
+  return `${BLOBS_FOLDER}/${sha256}`;
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+// Dropbox's content_hash: SHA-256 of each 4 MB block, digests concatenated,
+// SHA-256 of that, lowercase hex.
+export async function dropboxContentHash(bytes: Uint8Array): Promise<string> {
+  const digests: Uint8Array[] = [];
+  for (let offset = 0; offset < bytes.byteLength; offset += DROPBOX_CONTENT_HASH_BLOCK_BYTES) {
+    const block = bytes.slice(offset, offset + DROPBOX_CONTENT_HASH_BLOCK_BYTES);
+    digests.push(hexToBytes(await sha256Hex(block.buffer)));
+  }
+  const joined = new Uint8Array(digests.length * 32);
+  digests.forEach((digest, index) => joined.set(digest, index * 32));
+  return sha256Hex(joined.buffer);
 }

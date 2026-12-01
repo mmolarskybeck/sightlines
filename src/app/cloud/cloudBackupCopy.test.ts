@@ -679,6 +679,35 @@ describe("buildCloudProjectRows", () => {
     expect(rows[0]!.target).toEqual({ kind: "folder", folder });
   });
 
+  it("titles a head-only row from its synced-project summary", () => {
+    const rows = buildCloudProjectRows({
+      folders: [],
+      syncHeads: [{ ...loneHead, summary: { title: "Spring Hang", roomCount: 2, artworkCount: 9 } }],
+      localProjectIds: [],
+      now: NOW
+    });
+
+    expect(rows[0]).toMatchObject({
+      title: "Spring Hang",
+      tag: "Not on this device",
+      actionAriaLabel: "Open Spring Hang from Dropbox"
+    });
+  });
+
+  // The folder name only changes when the next backup renames the folder; the
+  // head's summary tracks every push.
+  it("prefers the head's current title over a stale folder name", () => {
+    const rows = buildCloudProjectRows({
+      folders: [folder],
+      syncHeads: [{ ...head, summary: { title: "Autumn Survey (final)", roomCount: 1, artworkCount: 3 } }],
+      localProjectIds: [],
+      now: NOW
+    });
+
+    expect(rows[0]!.title).toBe("Autumn Survey (final)");
+    expect(rows[0]!.actionAriaLabel).toBe("Open Autumn Survey (final) from Dropbox");
+  });
+
   // The defect this row model exists for: without a synthesized row the
   // project cannot be reached from any device but the one that made it.
   it("gives a head with no backup folder a row of its own", () => {

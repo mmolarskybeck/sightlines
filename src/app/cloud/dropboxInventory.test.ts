@@ -80,6 +80,12 @@ describe("buildStorageInventory", () => {
     expect(inv.groups[0].backupFolders).toHaveLength(2);
   });
 
+  it("ignores the synced-project index file", () => {
+    const inv = build([file("/projects/index.json")]);
+    expect(inv.groups).toHaveLength(0);
+    expect(inv.otherFiles).toHaveLength(0);
+  });
+
   it("keys unparseable folders by name", () => {
     const inv = build([file("/backups/Random/a.sightlines")]);
     expect(inv.groups[0]).toMatchObject({ key: "folder:backups:random", title: "Random" });
@@ -153,5 +159,17 @@ describe("storage settings", () => {
     }
     expect(parseStorageSettings("{nope")).toBeNull();
     expect(parseStorageSettings("null")).toBeNull();
+  });
+});
+
+describe("buildStorageInventory blobs", () => {
+  it("counts valid blob files separately and leaves other names in otherFiles", () => {
+    const inv = build([
+      file("/blobs/" + "e".repeat(64), 10),
+      file("/blobs/" + "f".repeat(64), 5),
+      file("/blobs/readme.txt", 1)
+    ]);
+    expect(inv.blobs).toEqual({ count: 2, sizeBytes: 15 });
+    expect(inv.otherFiles.map((f) => f.path)).toEqual(["/blobs/readme.txt"]);
   });
 });

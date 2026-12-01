@@ -112,7 +112,8 @@ describe("readPackageManifest", () => {
   });
 
   it("rejects a package from a newer app version", () => {
-    const manifest = { ...makeManifest(), schemaVersion: PACKAGE_SCHEMA_VERSION + 1 };
+    // +2: version 2 is reserved for thin sync heads, which have their own message.
+    const manifest = { ...makeManifest(), schemaVersion: PACKAGE_SCHEMA_VERSION + 2 };
     expect(() => readPackageManifest(manifest)).toThrow(/newer version/);
   });
 

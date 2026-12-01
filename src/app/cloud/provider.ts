@@ -84,6 +84,16 @@ export type SyncHeadMetadata = {
 export type SyncHeadListing = SyncHeadMetadata & {
   projectId: string;
   path: string;
+  // Display only. Filled by the store from the synced-project index (or a
+  // bounded read of the head itself, see syncIndex.ts), never by a provider
+  // listing: a head file's name carries no title.
+  summary?: SyncHeadSummary;
+};
+
+export type SyncHeadSummary = {
+  title: string;
+  roomCount: number;
+  artworkCount: number;
 };
 
 // Copy a provider's downloaded bytes into a standalone ArrayBuffer: a provider
@@ -142,8 +152,16 @@ export type StorageUsage = {
   allocatedBytes: number | null;
 };
 
+// The account-wide image store (/blobs) as one summary: shared by every synced
+// copy, so it is reported, never offered for deletion.
+export type StorageBlobSummary = {
+  count: number;
+  sizeBytes: number;
+};
+
 export type StorageInventory = {
   groups: StorageProjectGroup[];
+  blobs: StorageBlobSummary;
   // Files under the app folder in no shape this app writes. Counted, never
   // offered for deletion.
   otherFiles: StorageFile[];
@@ -171,6 +189,16 @@ export type StorageDeleteResult = {
   outcome: StorageDeleteOutcome;
   // Set for "failed".
   errorKind?: CloudErrorKind;
+};
+
+// --- account-wide image store (docs/dropbox-storage-plan.md phase 3) --------
+
+// One image tier's encoded bytes, addressed by the lowercase 64-hex SHA-256 of
+// exactly those bytes. The provider derives the remote path from `sha256`
+// alone (after validating it), never from a caller-supplied path.
+export type CloudBlob = {
+  sha256: string;
+  bytes: Uint8Array;
 };
 
 export interface CloudBackupProvider {
@@ -296,4 +324,35 @@ export interface CloudBackupProvider {
   // stored file is unreadable/invalid — callers then use defaults).
   readStorageSettings(): Promise<StorageSettings | null>;
   writeStorageSettings(settings: StorageSettings): Promise<void>;
+
+  // --- account-wide image store ----------------------------------------------
+  //
+  // Thin (schemaVersion 2) sync heads reference image tiers by hash; the bytes
+  // live once per account. Blobs are immutable and never deleted by this app
+  // yet (collection is deferred; see the storage plan).
+
+  // Every blob hash currently stored (fully paged). Empty when the store does
+  // not exist yet. Any listing failure rejects: a partial set would make a
+  // caller skip an upload that is actually needed.
+  listBlobHashes(): Promise<Set<string>>;
+
+  // Store blobs that are not there yet. Identical bytes already stored are a
+  // success (no-op). Rejects classified on any failure, including a stored
+  // file whose content does not match its name.
+  uploadBlobs(blobs: CloudBlob[]): Promise<void>;
+
+  // Download one blob's bytes. Rejects "not-found" when it is absent. The
+  // caller verifies the hash.
+  downloadBlob(sha256: string): Promise<Uint8Array>;
+
+  // --- synced-project index (a display cache; see syncIndex.ts) -------------
+
+  // The index file's text and revision, or null when it does not exist.
+  // Parsing belongs to the caller.
+  readSyncIndex(): Promise<{ text: string; rev: string } | null>;
+
+  // Revision-conditional write: `baseRev` null creates the file and must fail
+  // if one exists; a non-null baseRev must fail if the file moved on. Either
+  // failure rejects classified "conflict" so the caller can re-read and merge.
+  writeSyncIndex(text: string, baseRev: string | null): Promise<void>;
 }
