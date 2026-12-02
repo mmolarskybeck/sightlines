@@ -4,6 +4,7 @@ import { getFreestandingFaces } from "./freestandingWalls";
 import { getProjectPlaceableWalls, getRoomPlaceableWalls } from "./placeableWalls";
 import { getWallsWithGeometry } from "./walls";
 import type { FreestandingWall, Project, Room } from "../project";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 function roomWithPartition(partition?: Partial<FreestandingWall>): {
   project: Project;
@@ -47,7 +48,7 @@ function roomWithPartition(partition?: Partial<FreestandingWall>): {
     floorObjects: [],
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
-    floor: { rooms: [{ ...placement, room }] }
+    floor: floorPlanFromLegacyRooms([{ ...placement, room }])
   };
   return { project, room };
 }
@@ -101,14 +102,14 @@ describe("getProjectPlaceableWalls", () => {
 
     const project: Project = {
       ...projectA,
-      floor: { rooms: [...projectA.floor.rooms, placementB] }
+      floor: floorPlanFromLegacyRooms([...selectLegacyFloor(projectA).rooms, placementB])
     };
 
     const placeable = getProjectPlaceableWalls(project);
 
     expect(placeable).toEqual([
       ...getRoomPlaceableWalls(roomA),
-      ...getRoomPlaceableWalls(placementB.room)
+      ...getRoomPlaceableWalls(selectLegacyFloor(project).rooms[1].room)
     ]);
     expect(placeable).toHaveLength(6 + 4);
   });

@@ -8,6 +8,7 @@ import {
   type ExistingLibraryState
 } from "./importPackage";
 import { makeFixture } from "./packageTestFixtures";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 const emptyLibrary: ExistingLibraryState = {
   artworks: [],
@@ -70,7 +71,7 @@ describe("export → import round trip", () => {
 
   it("display cases (wall + floor) survive a display-mode round trip", async () => {
     const { project: base, library, getAsset, getBlob } = makeFixture();
-    const wallId = base.floor.rooms[0].room.walls[0].id;
+    const wallId = selectLegacyFloor(base).rooms[0].room.walls[0].id;
     const project = {
       ...base,
       wallObjects: [

@@ -6,6 +6,7 @@ import { roomFloorPolygon } from "./geometry/roomFloorPolygon";
 import type { Point } from "./geometry/polygon";
 import { isPointInPolygon } from "./geometry/polygon";
 import type { Project, RoomPlacement, SavedView, SavedViewPose } from "./project";
+import { selectLegacyFloor } from "./floorplan/legacyFloor";
 
 // The 3D scene maps floor-space millimetres to world units at 1 unit = 1 metre,
 // with plan (xMm, yMm) → world (x, z) (see components/three/coordinates.ts's
@@ -80,7 +81,7 @@ export function resolveSavedViewRoomLabel(
   savedView: SavedView
 ): string | undefined {
   if (savedView.roomId === undefined) return undefined;
-  const placement = project.floor.rooms.find(
+  const placement = selectLegacyFloor(project).rooms.find(
     (candidate) => candidate.roomId === savedView.roomId
   );
   return placement?.room.name;

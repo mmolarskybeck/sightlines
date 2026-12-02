@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project, WallObject } from "../project";
 import { clearOpeningPartners, normalizeOpeningPairs } from "./openingPairs";
+import { floorPlanFromLegacyRooms } from "../floorplan/legacyFloor";
 
 function door(id: string, connectsToObjectId?: string, wallId = "wall-1"): WallObject {
   return {
@@ -182,7 +183,7 @@ describe("normalizeOpeningPairs", () => {
 
     // migrateProject calls this before parseProject, so a document with no
     // usable wallObjects must pass through rather than throw.
-    const raw = { floor: { rooms: [] } } as unknown as Project;
+    const raw = { floor: floorPlanFromLegacyRooms([]) } as unknown as Project;
     expect(normalizeOpeningPairs(raw).project).toBe(raw);
     expect(normalizeOpeningPairs(raw).repairedCount).toBe(0);
   });

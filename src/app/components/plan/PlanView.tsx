@@ -119,6 +119,7 @@ import {
   type PlanGapLine
 } from "../../../domain/dimensions/planDimensions";
 import type { FloorObjectRotateDragState, ToolGhostState } from "./types";
+import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 // Selected-room resize handle size in screen pixels.
 const SELECTED_HANDLE_PX = 10;
@@ -478,7 +479,7 @@ export function PlanView({
       onSelectFreestandingWall
     })
   });
-  const bounds = getFloorBounds(project.floor);
+  const bounds = getFloorBounds(selectLegacyFloor(project));
   const padding = getPlanViewPaddingMm(bounds);
   // All px/mm thresholds derive from the current zoomed viewBox.
   const contentBounds = clampFitExtent(bounds, padding);
@@ -682,7 +683,7 @@ export function PlanView({
   // rendering and hit-testing read planScene, not this list, so an open wall
   // stays clickable for selection and restore.
   const floorWallsForTool = useMemo(
-    () => getPlaceableFloorWalls(project.floor),
+    () => getPlaceableFloorWalls(selectLegacyFloor(project)),
     [project.floor]
   );
   // The door/window armed tools capture the nearest wall at any distance, so
@@ -1006,7 +1007,7 @@ export function PlanView({
       partition.partitionDrag,
       partition.partitionDuplicateGhost,
       selectedFreestandingWallId,
-      project.floor.rooms
+      selectLegacyFloor(project).rooms
     ]
   );
 
@@ -1021,7 +1022,7 @@ export function PlanView({
   // rather than running through it (the room and own-face gates are the
   // derivation's, matching the elevation).
   const floorPartitions = useMemo(
-    () => getFloorPartitions(project.floor),
+    () => getFloorPartitions(selectLegacyFloor(project)),
     [project.floor]
   );
   const planGapLines = useMemo<PlanGapLine[]>(
@@ -1587,7 +1588,7 @@ export function PlanView({
         <PlanHandlesLayer
           rooms={planScene.rooms}
           partitions={planScene.partitions}
-          committedRooms={project.floor.rooms}
+          committedRooms={selectLegacyFloor(project).rooms}
           selectedRoomId={selectedRoomId}
           selectedFreestandingWallId={selectedFreestandingWallId}
           reshapeRoomId={reshapeRoomId}

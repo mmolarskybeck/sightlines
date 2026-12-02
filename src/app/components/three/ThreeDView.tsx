@@ -113,6 +113,7 @@ import {
   toCameraPose,
   prefersReducedMotion
 } from "./sceneCamera";
+import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 export { resolveEyeLevelStandoffArtwork } from "./sceneCamera";
 export type { RendererBenchmarkMetrics } from "./rendererBenchmark";
@@ -361,7 +362,7 @@ export function ThreeDView({
   // Shared by the checklist drop and the object drag — both resolve a pointer
   // onto exactly the same set of surfaces.
   const placeableWalls = useMemo(
-    () => getPlaceableFloorWalls(project.floor),
+    () => getPlaceableFloorWalls(selectLegacyFloor(project)),
     [project.floor]
   );
 

@@ -4,6 +4,7 @@ import { parseFaceWallId } from "./freestandingWalls";
 import { getFloorWalls } from "./planObjects";
 import { splitWall } from "./reshapeRoom";
 import { findSharedBoundary, type SharedBoundary } from "./sharedWalls";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // The single home for the open-wall cascade rule, mirroring roomCascade.ts.
 // Opening a wall removes its SURFACE while the wall record stays in the closed
@@ -46,7 +47,7 @@ export function getCounterpartBackings(
   project: Project,
   wallId: string
 ): CounterpartBacking[] {
-  const walls = getFloorWalls(project.floor);
+  const walls = getFloorWalls(selectLegacyFloor(project));
   const source = walls.find((wall) => wall.id === wallId);
   if (!source || source.lengthMm <= 0) return [];
 
@@ -116,7 +117,7 @@ export type WallOpenEligibility =
   | { status: "blocked"; reason: WallOpenBlockedReason };
 
 function findWall(project: Project, wallId: string): { placement: RoomPlacement; wall: Wall } | null {
-  for (const placement of project.floor.rooms) {
+  for (const placement of selectLegacyFloor(project).rooms) {
     const wall = placement.room.walls.find((candidate) => candidate.id === wallId);
     if (wall) return { placement, wall };
   }
@@ -137,7 +138,7 @@ export function isHangableWall(project: Project, wallId: string): boolean {
 
 export function getOpenWallIds(project: Project): Set<string> {
   const ids = new Set<string>();
-  for (const placement of project.floor.rooms) {
+  for (const placement of selectLegacyFloor(project).rooms) {
     for (const wall of placement.room.walls) {
       if (wall.isOpenSide === true) ids.add(wall.id);
     }
@@ -244,12 +245,10 @@ function withWallFlags(
 
   return {
     ...project,
-    floor: {
-      rooms: project.floor.rooms.map((placement) => ({
+    floor: floorPlanFromLegacyRooms(selectLegacyFloor(project).rooms.map((placement) => ({
         ...placement,
         room: mapRoom(placement.room)
-      }))
-    }
+      })))
   };
 }
 

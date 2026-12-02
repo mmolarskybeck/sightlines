@@ -11,6 +11,7 @@ import type {
 } from "../../domain/project";
 import { CURRENT_SCHEMA_VERSION } from "../../domain/project";
 import { defaultDoorLeaf, syncPartnerLeaf } from "./openingEdits";
+import { floorPlanFromLegacyRooms } from "../../domain/floorplan/legacyFloor";
 
 // Same fixture shape as the domain shared-opening tests: room-b flush to the
 // right of room-a makes room-a's east wall and room-b's west wall one
@@ -47,7 +48,7 @@ function project(rooms: RoomPlacement[], wallObjects: WallObject[] = []): Projec
     unit: "m",
     defaultWallHeightMm: 2500,
     defaultCenterlineHeightMm: 1450,
-    floor: { rooms },
+    floor: floorPlanFromLegacyRooms(rooms),
     checklistArtworkIds: [],
     wallObjects,
     floorObjects: [],

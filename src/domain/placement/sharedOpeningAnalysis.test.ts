@@ -22,6 +22,7 @@ import {
   type SharedOpeningAction,
   type SharedOpeningConflict
 } from "./sharedOpeningAnalysis";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Same fixture shape as sharedWalls.test.ts: room-b flush to the right of
 // room-a makes room-a's east wall (running +y) and room-b's west wall (running
@@ -52,7 +53,7 @@ function project(rooms: RoomPlacement[], wallObjects: WallObject[] = []): Projec
     unit: "m",
     defaultWallHeightMm: 2500,
     defaultCenterlineHeightMm: 1450,
-    floor: { rooms },
+    floor: floorPlanFromLegacyRooms(rooms),
     checklistArtworkIds: [],
     wallObjects,
     floorObjects: [],
@@ -890,7 +891,7 @@ describe("analyzeSharedOpenings — purity and determinism", () => {
     const base = mixedProject();
     const existingObjectIds = new Set(base.wallObjects.map((object) => object.id));
     const existingWallIds = new Set(
-      base.floor.rooms.flatMap((placement) => placement.room.walls.map((wall) => wall.id))
+      selectLegacyFloor(base).rooms.flatMap((placement) => placement.room.walls.map((wall) => wall.id))
     );
 
     const { actions, conflicts } = analyzeSharedOpenings(base);

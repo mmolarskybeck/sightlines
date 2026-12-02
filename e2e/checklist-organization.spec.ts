@@ -38,7 +38,7 @@ const project: Project = {
   savedViews: [],
   createdAt: "2099-01-01T00:00:00.000Z",
   updatedAt: "2099-01-01T00:00:00.000Z",
-  floor: { rooms: [] }
+  floor: { vertices: [], walls: [], rooms: [] }
 };
 
 test("temporarily searches and collapses artist groups in the checklist", async ({ page }) => {

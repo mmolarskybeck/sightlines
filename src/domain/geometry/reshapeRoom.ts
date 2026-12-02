@@ -11,6 +11,7 @@ import { findVertex } from "./wallLoop";
 import { getWallGeometry } from "./walls";
 import type { Vector2 } from "./vector";
 import { add, normalize as normalizeVec, scale, vectorLength } from "./vector";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Same floor as createRoom.ts's MIN_VERTEX_SPACING_MM — a vertex landing
 // this close to a neighbour collapses a wall to (near) zero length, which
@@ -18,7 +19,7 @@ import { add, normalize as normalizeVec, scale, vectorLength } from "./vector";
 const MIN_VERTEX_SPACING_MM = 10;
 
 function findRoomPlacementByRoomId(project: Project, roomId: string): RoomPlacement {
-  const placement = project.floor.rooms.find((candidate) => candidate.roomId === roomId);
+  const placement = selectLegacyFloor(project).rooms.find((candidate) => candidate.roomId === roomId);
   if (!placement) {
     throw new Error(`Room not found: ${roomId}`);
   }
@@ -26,7 +27,7 @@ function findRoomPlacementByRoomId(project: Project, roomId: string): RoomPlacem
 }
 
 function findRoomPlacementByWallId(project: Project, wallId: string): RoomPlacement {
-  const placement = project.floor.rooms.find((candidate) =>
+  const placement = selectLegacyFloor(project).rooms.find((candidate) =>
     candidate.room.walls.some((wall) => wall.id === wallId)
   );
   if (!placement) {
@@ -161,11 +162,9 @@ export function moveRoomWall(
 function replaceRoom(project: Project, roomId: string, nextRoom: Room): Project {
   return {
     ...project,
-    floor: {
-      rooms: project.floor.rooms.map((placement) =>
+    floor: floorPlanFromLegacyRooms(selectLegacyFloor(project).rooms.map((placement) =>
         placement.roomId === roomId ? { ...placement, room: nextRoom } : placement
-      )
-    }
+      ))
   };
 }
 

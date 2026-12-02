@@ -26,7 +26,7 @@ import type { DragState, PartitionDragState, VertexDragState, WallDragState } fr
 export type PlanHandlesLayerProps = {
   rooms: PlanSceneRoom[];
   partitions: PlanScenePartition[];
-  // The COMMITTED room placements (project.floor.rooms), diffed against the
+  // The COMMITTED room placements (selectLegacyFloor(project).rooms), diffed against the
   // displayed placement to label whichever walls a live reshape is changing.
   committedRooms: RoomPlacement[];
   selectedRoomId: string | null;

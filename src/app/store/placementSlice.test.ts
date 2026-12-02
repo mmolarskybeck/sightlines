@@ -56,6 +56,7 @@ import {
   getSelectedOpeningId,
   getSelectedWall
 } from "../store";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 // The shelf-removal notice speaks through sonner, not the error banner;
 // capture it without rendering a Toaster.
@@ -336,9 +337,9 @@ describe("placement slice", () => {
 
       it("re-anchors onto another wall and carries the new hang height", async () => {
         const { wallId, placementId } = await placeOnFirstWall();
-        const otherWall = store
-          .getState()
-          .project!.floor.rooms[0].room.walls.find((wall) => wall.id !== wallId)!;
+        const otherWall = selectLegacyFloor(store.getState().project!).rooms[0].room.walls.find(
+          (wall) => wall.id !== wallId
+        )!;
         const undoStackBefore = store.getState().undoStack.length;
 
         await store
@@ -883,8 +884,7 @@ describe("placement slice", () => {
           ...base,
           wallObjects: [],
           floorObjects: [],
-          floor: {
-            rooms: [
+          floor: floorPlanFromLegacyRooms([
               createRectangularRoomPlacement({
                 roomId: "room-a",
                 name: "Room A",
@@ -903,8 +903,7 @@ describe("placement slice", () => {
                 offsetXMm: 4000,
                 offsetYMm: 0
               })
-            ]
-          }
+            ])
         };
         store.setState({ project: shared });
       }
@@ -1305,8 +1304,7 @@ describe("placement slice", () => {
               ...base,
               wallObjects: [],
               floorObjects: [],
-              floor: {
-                rooms: [
+              floor: floorPlanFromLegacyRooms([
                   createRectangularRoomPlacement({
                     roomId: "room-a",
                     name: "Room A",
@@ -1325,8 +1323,7 @@ describe("placement slice", () => {
                     offsetXMm: 4000,
                     offsetYMm: 0
                   })
-                ]
-              }
+                ])
             }
           });
         }
@@ -1491,8 +1488,7 @@ describe("placement slice", () => {
               ...base,
               wallObjects: [],
               floorObjects: [],
-              floor: {
-                rooms: [
+              floor: floorPlanFromLegacyRooms([
                   createRectangularRoomPlacement({
                     roomId: "room-a", name: "Room A", widthMm: 4000, depthMm: 3000,
                     heightMm: 2500, offsetXMm: 0, offsetYMm: 0
@@ -1501,8 +1497,7 @@ describe("placement slice", () => {
                     roomId: "room-b", name: "Room B", widthMm: 4000, depthMm: 3000,
                     heightMm: 2500, offsetXMm: 5000, offsetYMm: 0
                   })
-                ]
-              }
+                ])
             }
           });
         }
@@ -1514,7 +1509,7 @@ describe("placement slice", () => {
           expect(store.getState().project!.wallObjects).toHaveLength(1);
           const undoBefore = store.getState().undoStack.length;
 
-          await store.getState().moveRoom("room-b", 4000, 0);
+          await store.getState().moveRoom("room-b", -1000, 0);
 
           const objects = store.getState().project!.wallObjects;
           expect(objects).toHaveLength(2);
@@ -1531,10 +1526,10 @@ describe("placement slice", () => {
         it("keeps the pair and the twin when the room slides away again", async () => {
           setupSeparatedRooms();
           await store.getState().addOpening(A_EAST, "door");
-          await store.getState().moveRoom("room-b", 4000, 0);
+          await store.getState().moveRoom("room-b", -1000, 0);
           expect(store.getState().project!.wallObjects).toHaveLength(2);
 
-          await store.getState().moveRoom("room-b", 5000, 0);
+          await store.getState().moveRoom("room-b", 1000, 0);
 
           // Never auto-severed: identity survives, the user resolves it.
           const objects = store.getState().project!.wallObjects;
@@ -1545,10 +1540,10 @@ describe("placement slice", () => {
         it("does not duplicate the twin when the room slides back", async () => {
           setupSeparatedRooms();
           await store.getState().addOpening(A_EAST, "door");
-          await store.getState().moveRoom("room-b", 4000, 0);
-          await store.getState().moveRoom("room-b", 5000, 0);
+          await store.getState().moveRoom("room-b", -1000, 0);
+          await store.getState().moveRoom("room-b", 1000, 0);
 
-          await store.getState().moveRoom("room-b", 4000, 0);
+          await store.getState().moveRoom("room-b", -1000, 0);
 
           expect(store.getState().project!.wallObjects).toHaveLength(2);
         });
@@ -1589,8 +1584,7 @@ describe("placement slice", () => {
               ...base,
               wallObjects: [],
               floorObjects: [],
-              floor: {
-                rooms: [
+              floor: floorPlanFromLegacyRooms([
                   createRectangularRoomPlacement({
                     roomId: "room-a", name: "Room A", widthMm: 4000, depthMm: 3000,
                     heightMm: 2500, offsetXMm: 0, offsetYMm: 0
@@ -1607,8 +1601,7 @@ describe("placement slice", () => {
                     roomId: "room-d", name: "Room D", widthMm: 4000, depthMm: 3000,
                     heightMm: 2500, offsetXMm: 4000, offsetYMm: 20000
                   })
-                ]
-              }
+                ])
             }
           });
           // A one-sided door on the far pair's shared wall.
@@ -1647,8 +1640,7 @@ describe("placement slice", () => {
               ...base,
               wallObjects: [],
               floorObjects: [],
-              floor: {
-                rooms: [
+              floor: floorPlanFromLegacyRooms([
                   createRectangularRoomPlacement({
                     roomId: "room-a", name: "Room A", widthMm: 4000, depthMm: 3000,
                     heightMm: 2500, offsetXMm: 0, offsetYMm: 0
@@ -1661,8 +1653,7 @@ describe("placement slice", () => {
                     roomId: "room-c", name: "Room C", widthMm: 4000, depthMm: 3000,
                     heightMm: 2500, offsetXMm: 4100, offsetYMm: 0
                   })
-                ]
-              }
+                ])
             }
           });
         }
@@ -1791,7 +1782,7 @@ describe("placement slice", () => {
           store.setState({
             project: {
               ...store.getState().project!,
-              floor: { rooms: [store.getState().project!.floor.rooms[0]] }
+              floor: floorPlanFromLegacyRooms([selectLegacyFloor(store.getState().project!).rooms[0]])
             }
           });
           // A door overlapping an artwork on A_EAST: a real, overridable warning.
@@ -2787,7 +2778,7 @@ describe("placement slice", () => {
         // wall it just left faced.
         const captured = store.getState().project!.wallObjects.find((o) => o.id === placementId)!;
         expect(captured.kind === "artwork" && captured.floorMemory).toBeUndefined();
-        const wall = getFloorWalls(store.getState().project!.floor).find(
+        const wall = getFloorWalls(selectLegacyFloor(store.getState().project!)).find(
           (candidate) => candidate.id === "wall-east"
         )!;
         const wallAngleDeg = (wall.angleRad * 180) / Math.PI;
@@ -2973,16 +2964,15 @@ describe("placement slice", () => {
         store.setState({
           project: {
             ...base,
-            floor: {
-              ...base.floor,
-              rooms: base.floor.rooms.map((placement) => ({
+            floor: floorPlanFromLegacyRooms(
+              selectLegacyFloor(base).rooms.map((placement) => ({
                 ...placement,
                 room: {
                   ...placement.room,
                   walls: placement.room.walls.map((wall) => ({ ...wall, isOpenSide: true }))
                 }
               }))
-            }
+            )
           }
         });
         const undoStackBefore = store.getState().undoStack.length;
@@ -3531,9 +3521,8 @@ describe("placement slice", () => {
           store.setState({
             project: {
               ...base,
-              floor: {
-                ...base.floor,
-                rooms: base.floor.rooms.map((placement) => ({
+              floor: floorPlanFromLegacyRooms(
+                selectLegacyFloor(base).rooms.map((placement) => ({
                   ...placement,
                   room: {
                     ...placement.room,
@@ -3542,7 +3531,7 @@ describe("placement slice", () => {
                     )
                   }
                 }))
-              }
+              )
             }
           });
           const undoBefore = store.getState().undoStack.length;

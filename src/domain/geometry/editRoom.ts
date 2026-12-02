@@ -2,6 +2,7 @@ import type { Project } from "../project";
 import { getWallGeometry, hasLoopingWallOrder, isRectangleRoom } from "./walls";
 import { changedWallLengthIdsForProject } from "./wallLoop";
 import { moveRoomWall } from "./reshapeRoom";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Which end of the wall stays fixed in WORLD space during a resize. Under the
 // hood both anchors are the same whole-wall translation (moveRoomWall) applied
@@ -33,7 +34,7 @@ export function setPolygonWallLength(
     throw new Error("Wall length must be greater than zero.");
   }
 
-  const placement = project.floor.rooms.find((candidate) =>
+  const placement = selectLegacyFloor(project).rooms.find((candidate) =>
     candidate.room.walls.some((wall) => wall.id === wallId)
   );
   if (!placement) {
@@ -116,7 +117,7 @@ export function resizeWallPreservingAngles(
     throw new Error("Wall length must be greater than zero.");
   }
 
-  const placement = project.floor.rooms.find((candidate) =>
+  const placement = selectLegacyFloor(project).rooms.find((candidate) =>
     candidate.room.walls.some((wall) => wall.id === wallId)
   );
   if (!placement) {

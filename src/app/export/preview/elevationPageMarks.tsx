@@ -40,6 +40,7 @@ import {
   type Transform
 } from "./previewStyle";
 import { gridMarks } from "./planPageMarks";
+import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 export function elevationPageMarks(
   scene: ElevationScene,
@@ -506,7 +507,7 @@ export function buildElevationForPage(
   page: Extract<DocumentPageManifest, { kind: "elevation" }>,
   artworksById: ReadonlyMap<string, Artwork>
 ): ElevationScene | null {
-  const placement = project.floor.rooms.find(
+  const placement = selectLegacyFloor(project).rooms.find(
     (candidate) => candidate.roomId === page.roomId
   );
   const wall = placement
@@ -535,7 +536,7 @@ export function buildElevationForPage(
   );
   // Same two partition gates createDocumentPdf applies: room-owned, minus the
   // partition this page's own face belongs to.
-  const partitions = selectElevationPartitions(getFloorPartitions(project.floor), {
+  const partitions = selectElevationPartitions(getFloorPartitions(selectLegacyFloor(project)), {
     roomId: page.roomId,
     wallId: wall.id
   });

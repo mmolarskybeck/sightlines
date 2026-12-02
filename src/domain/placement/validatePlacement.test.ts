@@ -4,6 +4,7 @@ import { createSampleProject } from "../sample/sampleProject";
 import { feetToMm, inchesToMm } from "../units/length";
 import { resizeWallPreservingAngles } from "../geometry/editRoom";
 import { validateChangedWallPlacements, validateWallObjectPlacements } from "./validatePlacement";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 describe("validateChangedWallPlacements", () => {
   it("flags objects that become out of bounds on a cascaded wall", () => {
@@ -34,11 +35,10 @@ describe("validateChangedWallPlacements", () => {
 
 describe("partition faces", () => {
   function withPartition(project: Project): Project {
-    const placement = project.floor.rooms[0];
+    const placement = selectLegacyFloor(project).rooms[0];
     return {
       ...project,
-      floor: {
-        rooms: [
+      floor: floorPlanFromLegacyRooms([
           {
             ...placement,
             room: {
@@ -58,8 +58,7 @@ describe("partition faces", () => {
               ]
             }
           }
-        ]
-      }
+        ])
     };
   }
 

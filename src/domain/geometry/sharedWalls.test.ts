@@ -8,6 +8,7 @@ import {
   mirrorOpeningXMm,
   SHARED_BOUNDARY_MIN_OVERLAP_MM
 } from "./sharedWalls";
+import { floorPlanFromLegacyRooms } from "../floorplan/legacyFloor";
 
 // Two abutting rooms whose shared edge is a coincident twin wall pair:
 // room-a's east wall (floor x = widthA, running +y) and room-b's west wall
@@ -38,7 +39,7 @@ function project(...rooms: RoomPlacement[]): Project {
     unit: "m",
     defaultWallHeightMm: 2500,
     defaultCenterlineHeightMm: 1450,
-    floor: { rooms },
+    floor: floorPlanFromLegacyRooms(rooms),
     checklistArtworkIds: [],
     wallObjects: [],
     floorObjects: [],

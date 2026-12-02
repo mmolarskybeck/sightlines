@@ -13,6 +13,7 @@ import {
   projectPointToWall,
   segmentPlanRect
 } from "./planObjects";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 function angledRoom(): Room {
   return {
@@ -56,7 +57,7 @@ describe("getFloorWalls", () => {
   it("returns all walls across all rooms on the floor", () => {
     const project = createSampleProject();
 
-    const walls = getFloorWalls(project.floor);
+    const walls = getFloorWalls(selectLegacyFloor(project));
 
     expect(walls.map((w) => w.id).sort()).toEqual([
       "wall-east",
@@ -69,7 +70,7 @@ describe("getFloorWalls", () => {
   it("applies zero offsets as a no-op (sample project rooms sit at origin)", () => {
     const project = createSampleProject();
 
-    const walls = getFloorWalls(project.floor);
+    const walls = getFloorWalls(selectLegacyFloor(project));
     const north = walls.find((w) => w.id === "wall-north")!;
 
     expect(north.startFloorMm).toEqual({ xMm: north.start.xMm, yMm: north.start.yMm });
@@ -80,7 +81,7 @@ describe("getFloorWalls", () => {
 describe("projectPointToWall", () => {
   it("projects orthogonally onto a horizontal wall", () => {
     const project = createSampleProject();
-    const [wall] = getFloorWalls(project.floor).filter((w) => w.id === "wall-north");
+    const [wall] = getFloorWalls(selectLegacyFloor(project)).filter((w) => w.id === "wall-north");
 
     const projection = projectPointToWall({ xMm: feetToMm(10), yMm: 500 }, wall);
 
@@ -93,7 +94,7 @@ describe("projectPointToWall", () => {
 
   it("projects orthogonally onto a vertical wall", () => {
     const project = createSampleProject();
-    const [wall] = getFloorWalls(project.floor).filter((w) => w.id === "wall-east");
+    const [wall] = getFloorWalls(selectLegacyFloor(project)).filter((w) => w.id === "wall-east");
 
     // wall-east runs from (28ft,0) to (28ft,18ft)
     const point = { xMm: feetToMm(28) + 250, yMm: feetToMm(9) };
@@ -125,7 +126,7 @@ describe("projectPointToWall", () => {
 
   it("clamps xAlongMm and distance to the nearer wall end when the projection falls beyond it", () => {
     const project = createSampleProject();
-    const [wall] = getFloorWalls(project.floor).filter((w) => w.id === "wall-north");
+    const [wall] = getFloorWalls(selectLegacyFloor(project)).filter((w) => w.id === "wall-north");
 
     // Beyond the start (west) end.
     const beforeStart = projectPointToWall({ xMm: -500, yMm: 300 }, wall);
@@ -146,7 +147,7 @@ describe("projectPointToWall", () => {
 describe("findNearestWall", () => {
   it("picks the nearest wall among several candidates", () => {
     const project = createSampleProject();
-    const walls = getFloorWalls(project.floor);
+    const walls = getFloorWalls(selectLegacyFloor(project));
 
     // Point just south of the north wall, well inside the room otherwise.
     const point = { xMm: feetToMm(14), yMm: 50 };
@@ -158,7 +159,7 @@ describe("findNearestWall", () => {
 
   it("returns null when nothing is within maxDistanceMm", () => {
     const project = createSampleProject();
-    const walls = getFloorWalls(project.floor);
+    const walls = getFloorWalls(selectLegacyFloor(project));
 
     const point = { xMm: feetToMm(14), yMm: feetToMm(9) }; // room center
     const nearest = findNearestWall(point, walls, 100);
@@ -168,7 +169,7 @@ describe("findNearestWall", () => {
 
   it("respects maxDistanceMm as an inclusive-vs-exclusive boundary consistently", () => {
     const project = createSampleProject();
-    const walls = getFloorWalls(project.floor).filter((w) => w.id === "wall-north");
+    const walls = getFloorWalls(selectLegacyFloor(project)).filter((w) => w.id === "wall-north");
 
     const point = { xMm: feetToMm(10), yMm: 500 };
     const exact = findNearestWall(point, walls, 500);
@@ -180,7 +181,7 @@ describe("findNearestWall", () => {
 
   it("breaks ties deterministically by wallId when two walls are equidistant", () => {
     const project = createSampleProject();
-    const walls = getFloorWalls(project.floor);
+    const walls = getFloorWalls(selectLegacyFloor(project));
 
     // Room corner: equidistant (0) from wall-north and wall-west, both meeting at v-nw.
     const point = { xMm: 0, yMm: 0 };
@@ -204,7 +205,7 @@ describe("findNearestWall", () => {
 describe("getWallObjectPlanRect", () => {
   it("centers the rect on the wall line at the given distance along a horizontal wall", () => {
     const project = createSampleProject();
-    const [wall] = getFloorWalls(project.floor).filter((w) => w.id === "wall-north");
+    const [wall] = getFloorWalls(selectLegacyFloor(project)).filter((w) => w.id === "wall-north");
 
     const rect = getWallObjectPlanRect(wall, { xMm: feetToMm(10), widthMm: 900 });
 
@@ -217,7 +218,7 @@ describe("getWallObjectPlanRect", () => {
 
   it("computes angleDeg from the wall's floor-space direction for a vertical wall", () => {
     const project = createSampleProject();
-    const [wall] = getFloorWalls(project.floor).filter((w) => w.id === "wall-east");
+    const [wall] = getFloorWalls(selectLegacyFloor(project)).filter((w) => w.id === "wall-east");
 
     const rect = getWallObjectPlanRect(wall, { xMm: feetToMm(9), widthMm: 900 });
 
@@ -250,7 +251,7 @@ describe("getWallObjectPlanRect", () => {
 
   it("defaults depth to WALL_OBJECT_PLAN_DEPTH_MM and accepts an override", () => {
     const project = createSampleProject();
-    const [wall] = getFloorWalls(project.floor).filter((w) => w.id === "wall-north");
+    const [wall] = getFloorWalls(selectLegacyFloor(project)).filter((w) => w.id === "wall-north");
 
     const defaulted = getWallObjectPlanRect(wall, { xMm: 100, widthMm: 900 });
     const overridden = getWallObjectPlanRect(wall, { xMm: 100, widthMm: 900 }, 250);
@@ -261,7 +262,7 @@ describe("getWallObjectPlanRect", () => {
 
   it("stays centered on the wall line when offsetToViewerSide is omitted (default unchanged)", () => {
     const project = createSampleProject();
-    const [wall] = getFloorWalls(project.floor).filter((w) => w.id === "wall-north");
+    const [wall] = getFloorWalls(selectLegacyFloor(project)).filter((w) => w.id === "wall-north");
 
     const rect = getWallObjectPlanRect(wall, { xMm: feetToMm(10), widthMm: 900 });
 
@@ -271,7 +272,7 @@ describe("getWallObjectPlanRect", () => {
 
   it("offsetToViewerSide=false is an explicit no-op, identical to the default", () => {
     const project = createSampleProject();
-    const [wall] = getFloorWalls(project.floor).filter((w) => w.id === "wall-north");
+    const [wall] = getFloorWalls(selectLegacyFloor(project)).filter((w) => w.id === "wall-north");
 
     const rect = getWallObjectPlanRect(wall, { xMm: feetToMm(10), widthMm: 900 }, WALL_OBJECT_PLAN_DEPTH_MM, false);
 
@@ -284,7 +285,7 @@ describe("getWallObjectPlanRect", () => {
     // (dx,dy)=(+,0) is (-dy,dx)/len = (0,+1) — into the room, which sits south
     // (increasing y) of this wall in the sample project's screen-space layout.
     const project = createSampleProject();
-    const [wall] = getFloorWalls(project.floor).filter((w) => w.id === "wall-north");
+    const [wall] = getFloorWalls(selectLegacyFloor(project)).filter((w) => w.id === "wall-north");
 
     const centered = getWallObjectPlanRect(wall, { xMm: feetToMm(10), widthMm: 900 });
     const offset = getWallObjectPlanRect(
@@ -307,7 +308,7 @@ describe("getWallObjectPlanRect", () => {
     // (dx,dy)=(0,+) is (-dy,dx)/len = (-1,0) — into the room, which sits west
     // (decreasing x) of this wall.
     const project = createSampleProject();
-    const [wall] = getFloorWalls(project.floor).filter((w) => w.id === "wall-east");
+    const [wall] = getFloorWalls(selectLegacyFloor(project)).filter((w) => w.id === "wall-east");
 
     const centered = getWallObjectPlanRect(wall, { xMm: feetToMm(9), widthMm: 900 });
     const offset = getWallObjectPlanRect(
@@ -323,7 +324,7 @@ describe("getWallObjectPlanRect", () => {
 
   it("offsets by exactly depthMm/2, so the rect's near edge lands ON the wall line", () => {
     const project = createSampleProject();
-    const [wall] = getFloorWalls(project.floor).filter((w) => w.id === "wall-north");
+    const [wall] = getFloorWalls(selectLegacyFloor(project)).filter((w) => w.id === "wall-north");
 
     const centered = getWallObjectPlanRect(wall, { xMm: feetToMm(10), widthMm: 900 }, 250);
     const offset = getWallObjectPlanRect(wall, { xMm: feetToMm(10), widthMm: 900 }, 250, true);

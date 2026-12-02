@@ -1,0 +1,351 @@
+# Wall-Centric Spatial Model — Refactor Plan
+
+Status: **ACCEPTED 2026-12-01** (revised after a Codex review the same day). **Phases 0–2 built 2026-12-01, uncommitted** (`src/test/wallModelCorpus.ts` + goldens; `src/domain/floorplan/`; schema v9 with `src/domain/floorplan/legacyFloor.ts`). Phase 3 next. This doc owns the walls/rooms refactor until it ships. When it ships, `docs/plan.md` §4.2 and `docs/decisions.md` take over and this file moves to `docs/archive/`.
+
+Inputs: four design conversations (“rooms and walls”, “wall model 1/2”, “wall thickness”). Each one said it had not checked its claims against the repository. §1 does that check. Settled user decisions are tagged USER DECISION (§9).
+
+---
+
+## 0. The goal in one paragraph
+
+Walls become first-class floor objects that exist with or without rooms. A room becomes a named enclosed area that is **derived** from the walls around it. It keeps a persistent identity, but it does not own its walls. This gives Sims-style construction (draw walls, close a loop and get a room, subdivide by drawing a wall across, freestanding walls anywhere, walls split where other walls meet them) with museum-grade precision for the measurements that matter: interior faces, hanging surfaces, artwork positions. The acceptance test, from the wall-thickness conversation: **if a preparator takes an elevation into the gallery with a tape measure, every artwork position is right.** Building envelope, construction detail and BIM accuracy are out of scope.
+
+---
+
+## 1. Verified current state, and corrections to the conversations
+
+| Claim / assumption | Reality in the repo (2026-12-01, `main` @ ead7015) |
+| --- | --- |
+| “Freestanding walls can already exist with zero rooms; just expose them” (*rooms and walls*) | **False.** Partitions are room-owned: `Room.freestandingWalls`, `FreestandingWall.roomId` required (`project.ts:271`, schema checks it at `projectSchema.ts:385`). `createFreestandingWall` takes a room, and `usePlanPartitionTool` gates on `roomIdContainingPoint` (`freestandingWalls.ts:219`). A wall outside a room cannot be stored. |
+| Perimeter walls have thickness / centerlines | **No thickness at all.** Perimeter walls are zero-thickness lines between room vertices; 3D draws single-sided zero-depth panels (`scene3d.ts` `deriveRoom`). **Room vertices are already the finished interior faces**, so “interior dimensions are authoritative” already holds, and migrating it is exact by construction. |
+| Winding is arbitrary | Every room is normalised to CCW at creation and never reversed again (`createRoom.ts:253`). **So a perimeter wall’s interior is always its left side.** The CW branches in `scene3d.ts` (`isCounterClockwise`) are dead defensive code. |
+| Rooms are positioned/rotated on the floor | `RoomPlacement` has offsets; `rotationDeg` is schema-locked to 0 (`projectSchema.ts:413`). Lifting to floor coords is a pure translation. |
+| Floor objects are room-owned, room-local (*plan.md §4.2 says so*) | **Stale doc.** `FloorObjectBase` is floor-space with no `roomId` (`project.ts:534`). Floor objects need no migration. |
+| Adjacent rooms share a wall | They don’t. Each room has its own **coincident twin wall**, and doors/windows on a shared boundary are **two stored openings** paired by `connectsToObjectId`, with reconciliation, adoption, repair and issue UI: `sharedWalls.ts`, `sharedOpeningStatus.ts`, `openingConnections.ts`, `openingPairs.ts`, `sharedOpeningAnalysis.ts`, `sharedOpeningSlice.ts`, `openingEdits.ts` — about 1.5k lines plus about 1.2k test lines. Auto-merging twins (D5) lets all of it go. |
+| Two-sided surfaces exist | Only for partitions, via derived face ids `${id}#a` / `${id}#b` (`freestandingWalls.ts:37`), side a = left of start→end, with the schema banning `#` in real ids. **This convention generalises directly to every wall.** |
+| Split / merge / vertex edit / open boundaries exist | Yes, room-scoped: `reshapeRoom.ts` (`moveRoomWall`, `moveRoomVertex`, `splitWall` with placement remap, `deleteRoomVertex` merges), `editRoom.ts`, `wallCascade.ts` (`isOpenSide`, full-span only). All reusable once they stop assuming a room. |
+| Doors on partitions | Explicitly refused today (`openingPlacementSlice.ts:233/682/789`). The new model makes this fall out naturally. |
+| Wall-object positions | Wall-local, x from the wall’s **authored start**, center-anchored. Door handing is already stated against authored start→end (decisions 2026-08-09), which is exactly the frame a two-sided wall needs. |
+| Blast radius | About 90 non-test files read the room-owned shape (`floor.rooms`, `room.walls`, `freestandingWalls`, offsets, `parseFaceWallId`). The heaviest are `roomGeometrySlice.ts` (54 refs), `reshapeRoom.ts`, `freestandingWalls.ts`, `projectSchema.ts`, `walls.ts`, `createRoom.ts`, `scene3d.ts`, `editRoom.ts`, `usePlanPartitionTool.ts` and `planScene.ts`. Choke points already exist (`getFloorWalls`, `getRoomPlaceableWalls`, `getFloorPartitions`, `deriveRoom`, `buildPlanScene`, `buildElevationScene`), and §6 leans on them. |
+
+**Where the conversations were right:** walls independent of rooms; two sides on every wall; rooms detected from enclosure but with persistent identity; open/virtual boundaries kept; interior dims authoritative; rectangle and outline tools kept as shortcuts; one undo step per gesture; artworks attached to surfaces, not rooms.
+
+**Where this plan deliberately departs from them:**
+1. **No persisted room boundaries and no DCEL in the schema.** A room is `{ id, name, heightMm, anchor }`. Its boundary is derived every time, the way Revit rooms work: a placed point bounded by walls.
+2. **No constraint solver and no centerline-only convention.** Each wall stores a reference line and a `bodySide` (which side the thickness grows toward). Room walls keep their reference on the interior face, so changing thickness *cannot* change interior dimensions. Partitions stay centered.
+3. **No geometry library.** Every junction an edit creates is a shared vertex (walls split where others meet them, D7), so each connected component is explicitly noded. Faces are found **per component**, so legacy rooms that overlap or cross each other, with different vertex ids, still each yield their own face. Noding is something edits establish; current data does not guarantee it. Face finding takes about 150 lines and stays within the bundle budget.
+
+---
+
+## 2. Product rules (accuracy hierarchy)
+
+Exact means faithful to what the user typed. Sightlines does not verify the real world.
+
+| Exact | Accurate | Approximate / secondary | Out of scope |
+| --- | --- | --- | --- |
+| Hanging-surface length and height; artwork and frame dims; spacing and hang heights; room interior dims | Interior angles; openings; partition positions; floor clearances | Wall thickness (configurable, defaulted); distance between disconnected galleries; building exterior | Wall assemblies and layers, structure, construction joints, building-wide constraint solving |
+
+Measurement conventions:
+- A rectangle room’s W×D is **clear interior**. Every dimension shown in plan, elevation, inspector and export is a **finished-face** dimension, derived from surfaces and never from reference lines.
+- Each wall has two surfaces (side a, side b); **one surface is one elevation.** A surface’s usable extent is its face line trimmed at the junctions at both ends. Elevation dimensions run from the usable edges.
+- Artwork x is stored in the wall’s reference frame. Dragging, attaching or thickening *other* walls never moves an artwork. The only geometry edit that moves artworks is a split *through* one (D7 shove policy, always reported).
+- Changing thickness never moves a wall’s reference line. Room walls keep their interior face fixed (body grows outward). Freestanding walls keep their centerline. When one wall is shared by two rooms, one room’s interior changes. The affected dimension is shown, and nothing is silently solved.
+
+---
+
+## 3. Target model
+
+```ts
+type Floor = {
+  vertices: FloorVertex[];
+  walls: Wall[];      // perimeter walls, partitions and freestanding walls are ONE type
+  rooms: Room[];      // named enclosed areas; boundaries derived, never stored
+};
+
+type FloorVertex = { id: string; xMm: number; yMm: number };   // floor space; no per-room offsets anywhere
+
+type Wall = {
+  id: string;
+  name: string;
+  startVertexId: string; endVertexId: string;   // the reference line
+  heightMm: number;
+  thicknessMm: number;                 // >= 0; 0 = hairline (legacy perimeter walls migrate as 0)
+  bodySide?: "a" | "b";                // where the body lies relative to the reference line; absent = centered
+  isOpenSide?: true;                   // virtual boundary: bounds rooms, has no body, no surfaces (unchanged semantics)
+  defaultCenterlineHeightMm?: number;
+  sideNames?: { a?: string; b?: string };   // per-room names for a shared wall's two faces; absent = `name`
+};
+
+type Room = {
+  id: string;
+  name: string;
+  heightMm: number;
+  anchor: { xMm: number; yMm: number };     // a point inside the room's face; identity on load, re-seated after edits
+};
+```
+
+Unchanged: `wallObjects` (flat, wall-local), `floorObjects` (already floor-space), `savedViews.roomId` (dangling tolerated), artwork/asset records.
+
+**Surface ids.** Side a is left of start→end and side b is right; this is today’s partition convention, applied to every wall.
+- **Labels are room-relative** (USER DECISION D12). A face is named by the room it looks into, so one wall can be Gallery 1’s “North wall” and Gallery 2’s “South wall”. One derived function, `surfaceLabels(floor)`, applies these rules in order:
+  1. A face bordering a room uses its stored `sideNames[side]`, the name it carries in that room (set by rename or by “Use as North wall”).
+  2. A room face with no stored name takes a compass default from its inward normal in that room: N/E/S/W by nearest direction, plan-up = north, numbered in boundary order when the room has two of the same.
+  3. A face bordering no room whose other face borders room R reads “<R’s name for the other face> (outside <R>)”.
+  4. Partitions (both faces in the same room) and freestanding walls keep “Name · Side A/B”.
+  - `Wall.name` is the physical wall’s name and is only used by rule 4.
+  - The v9 migration copies each legacy perimeter wall’s name into `sideNames.a` (its interior face). The legacy view reads it back.
+- Surface-attached objects (artwork, wall text, case, shelf, blocked zone, elevation measurement) use `W#a` or `W#b`. Side-a x runs from the reference start; side-b x runs from the reference end, exactly as partition face B does today.
+- **Doors and windows are wall-level**: `wallId = W` (bare), x in the reference frame, cutting both faces. Handing is already authored against start→end. Side b shows the opening at `L − x`, mirrored (the existing `mirrorOpeningXMm`/`mirrorDoorLeaf` math, now within one wall). This replaces opening pairs entirely.
+- One parser, `parseSurfaceId(id) → { wallId, side | null }`, replaces `parseFaceWallId`. Call sites never split strings.
+
+**Invariants (validated at the schema boundary):**
+1. Every wall references two distinct existing vertices; zero-length walls are rejected.
+2. **Each connected component is noded.** Within a component (walls linked by shared vertex ids), no wall’s interior passes through a vertex or crosses another wall (`NODE_EPSILON_MM = 0.5`). Edit commands enforce this by splitting (D7). Different components may overlap, cross or run coincident; that is legacy data (overlapping rooms, leftover twins). It is tolerated, not repaired, and listed in the migration report.
+3. No face holds two rooms. A room whose anchor lies in no face is **kept**: its record and contents are never dropped. It shows as “Not enclosed” in the Rooms panel, the Revit pattern, and gets ordinary rename/delete. When several faces contain an anchor, the smallest wins.
+4. Wall-object ids reference existing surfaces (or walls, for openings). Nothing sits on open sides (existing rule).
+
+**Derived, never stored** (memoised per `floor` object identity):
+- `deriveFaces(floor)` → half-edge faces: bounded faces with ordered (wallId, side) boundary, reference polygon, area and island holes.
+- `deriveRooms(floor)` → room ↔ face, ordered boundary surfaces per room, and walls inside each room (partitions / islands).
+- `deriveSurfaces(floor)` → per wall side: face line, usable extent (junction-trimmed), owning room (or none = freestanding/outside).
+- `deriveWallBodies(floor)` → body polygons for plan fill, 3D and hit-testing (square ends in Phase 3; true mitres in Phase 7).
+
+---
+
+## 4. Behaviour rules
+
+| User action | Result |
+| --- | --- |
+| Draw one wall / an open chain | Independent wall(s), centered body, default thickness 12″ (existing partition default, USER DECISION). No room. |
+| Draw a chain that closes a loop | A room is created automatically (“Gallery N”) — USER DECISION D6. Walls created **in this gesture** have no art yet. Their drawn line becomes the interior face, and `bodySide` points outward. **Pre-existing walls the loop reuses keep their `bodySide`**, so their hanging faces never shift. Interior dims are always measured face to face, so mixed walls are fine. |
+| Rectangle room / room outline tools | Kept as shortcuts: they create walls plus a room in one commit, with the same interior-dims rule. |
+| Draw a wall inside a room, or touching its boundary at one end | A partition: same room, no new face (the half-edge traversal treats dangling walls as antennas). A touched boundary wall is split at the contact. |
+| Draw a wall across a room, touching the boundary at both ends | Subdivision. Both boundary walls are split. The face holding the old anchor keeps the identity; the other becomes a new room. |
+| Wall endpoint lands on another wall, or a drawn wall crosses one | **The existing wall is split there (Sims-style)** — USER DECISION D7. Both walls share the new vertex. |
+| Split through a placed object | **Shove policy (D7):** an object overlapping the junction — the split point plus the attaching wall’s body on that face — moves wholly onto the segment holding its center if it fits there, otherwise onto the other segment if it fits, otherwise stays on its center’s segment, flush against the junction, with overlap temporarily allowed. Doors and windows follow the same rule. One toast: “N works moved where walls now meet — check their placement”, with selection set to them. Undo restores. |
+| Explicit “Split wall” | The same split operation and shove policy as above (replaces today’s `splitWall` remap). |
+| Drag vertex | Moves every wall sharing it. |
+| Drag wall (push/pull) | The existing `moveRoomWall` rule, generalised: neighbours keep their lines and stretch; surface objects ride along (wall-local). |
+| Move room | Translates its boundary walls’ vertices, its anchor, the floor objects inside it, and walls wholly inside it. Walls of other rooms that share those vertices stretch. |
+| Open wall / restore | Unchanged: an open wall still bounds the room. |
+| Delete wall | Openings on it are removed and surface objects return to the checklist (existing cascade). If that **merges** rooms, a confirmation comes first (the “Remove dividing wall?” copy from *wall model 2*), because the smaller room’s record is removed. If it **un-encloses** a room, the room is kept as “Not enclosed” with a toast, since nothing is lost. Redrawing the enclosure re-claims it. Collinear leftovers are not auto-merged (explicit Merge = existing delete-vertex). |
+| Delete room | Removes the room record, walls that bound *only* this room, their objects, and the floor objects inside it. Shared walls stay. Existing confirm dialog. If shared walls still enclose the area, it stays as an unnamed area and is **not** re-roomed (reconcile step 5 only names faces the edit created). |
+| Change thickness | Reference line fixed (§2). No geometry solve. |
+| Enclosed area < 1 m² | Not auto-roomed (avoids slivers). |
+
+**Room reconciliation** runs once per committed geometry edit, inside the `applyEdit` producer, never during drag previews. It is pure and deterministic:
+1. Each room claims the smallest face whose area, minus holes, contains its anchor.
+2. A room with no face claims the after-face that shares the most boundary *length* with its before-face. If there is none, it stays unenclosed: kept, anchor unchanged, reported in `unenclosedRoomIds`. Shared length is measured on wall ids, with split walls traced to their pre-split id through the edit’s `splitFrom` map.
+3. When a face is claimed twice, the room whose before-face was larger wins and the others are removed. This is the merge, and it was confirmed before the commit.
+4. Matched rooms whose anchor fell outside their face get it re-seated with `interiorPoint(face)`.
+5. Unclaimed faces of at least 1 m² **that the edit created** become new rooms. A face is created by the edit when no before-face had the same boundary wall-id set, with split walls mapped to their origin through `splitFrom`. Load never creates rooms.
+
+The store dry-runs this before committing. If any room would be removed and the gesture was not pre-confirmed, it asks first. Undo restores everything because it is one commit.
+
+- **Auto-create test (as built).** An unclaimed face is auto-named only if its interior point was outside every face before the edit, or inside a face whose room still exists. It is never auto-named if it fell in an unnamed area or in a room removed by the same edit. This replaces “the face’s wall set is new”, which mis-fired when a dangling wall touched an unnamed area.
+- **Same-side rule.** Shared-boundary matching (step 3) only counts half-edges on the SAME side of a wall, so an orphaned room cannot claim its neighbour’s face across a shared wall.
+- **Anchor sweep (Phase 5/6).** Dragging a dividing wall past a neighbour room’s anchor would put that anchor in the growing room’s face and look like a merge. The wall-drag gesture re-seats any anchor its swept area covers into the room’s surviving face before reconciling.
+
+---
+
+## 5. Migrations
+
+**v9 — lossless restructure** (Phase 2). Deterministic, in the existing chain (`projectSchema.ts` `migrateProjectWithReport`):
+- For each `RoomPlacement p` in order:
+  - Vertices: copy with `x + p.offsetXMm`, `y + p.offsetYMm`, same ids.
+  - Walls: copy with `thicknessMm: 0`, `bodySide: "b"` (outward, since every room is CCW), same ids, `isOpenSide` and centerline carried over.
+  - Each partition `fw`: vertices `${fw.id}-start` / `${fw.id}-end`, and wall `{ id: fw.id, name, heightMm, thicknessMm }` with `bodySide` absent (centered).
+  - Room `{ id, name, heightMm, anchor: interiorPoint(polygon) }`.
+- Vertex-id collisions across rooms get re-id’d and their references rewritten (counted in the report).
+- Anchors avoid every other room’s polygon where possible, because a legacy room may overlap or cross another, and a room claims the smallest face holding its anchor. `interiorPoint` treats the other rooms as exclusions.
+- `wallObjects`, `floorObjects`, measurements and saved views stay byte-identical. Twins stay twins for now. v9 exists so the transitional legacy view (§6 Phase 2) can be exact.
+
+**v10 — normalise and merge twins automatically** (end of Phase 3). USER DECISION D5 is auto-merge at upgrade. USER DECISION D11 sets the goal: Sightlines has one primary user, so the goal is **practical, not universally lossless**. Merge wherever the checks below prove it is safe. Report every exception. Keep the original reopenable. Manual cleanup of the rest is acceptable.
+1. Surface-id normalisation: surface objects on perimeter walls `W` → `W#a`; elevation measurements likewise. Doors and windows stay bare.
+2. **Find candidates** with the current discovery (`findSharedBoundary` reports `confirmed`). Its 2° / 250 mm tolerances are for *discovery only*.
+3. **Preservation check.** Merge only if every check passes:
+   - (a) Parallel: both W2 endpoints are the same distance g from W1’s line, within 0.5 mm.
+   - (b) W2 lies on W1’s side b (signed, with tolerance). A coincident zero-gap twin passes and merges into a hairline shared wall.
+   - Known limit (accepted under D11): in a 2×2 cluster of rooms, the first two merges stretch the neighbouring walls, so the last two pairs are left as “partial” and need the explicit Join (D10). Covered by corpus `twins-grid-2x2`.
+   - (c) Full span: W2’s endpoints project onto W1’s endpoints within 1 mm. Partial twins are left for the explicit Join (D10).
+   - (d) Equal heights.
+   - (e) Each room-2 neighbour wall at a W2 endpoint, extended along **its own line**, hits the matching W1 vertex within 0.5 mm. This rejects oblique neighbours, whose rewiring would rotate them.
+   - (f) After the trial merge (A6), `tapeMeasureReport` is unchanged within 0.5 mm for every object that survives the merge. The room-2 half of a collapsed opening pair is excluded.
+4. Each passing pair is merged by `joinTwinWalls` (A6). Wall 1 is the earlier room’s wall; it gets `thicknessMm = g`, `bodySide: "b"` and `sideNames`; W2 is deleted; each opening pair becomes one wall-level opening (hinged wins).
+5. **Leftover pairs** (any check failed, or ambiguous) stay as two walls with two independent openings, and their links are dropped. They can drift apart on later edits; that is an **accepted regression** (D11). The report names each one and why, and the explicit Join walls action (Phase 7) is the fix.
+6. **Recovery.** The migration context gets a `mergeTwins: false` switch, used by an import option (“Open without merging walls”, settings → advanced). An original pre-upgrade document, from a snapshot or an exported `.sightlines`, can then be reopened in the current schema with every twin left apart. The restore does not just repeat the merge. Before releasing Phase 3, export `.sightlines` backups of the real projects.
+
+**D10, decided: partial-overlap twins** stay separate at upgrade and get an explicit, previewed **Join walls** action (Phase 7), which resolves their split and opening behaviour at that point.
+
+The migration functions double as the **test fixture builder**. `storeFixtures.ts` and the thousands of tests keep authoring legacy-shaped rooms and pass them through the chain. Test churn stays small.
+
+---
+
+## 6. Phases
+
+Each phase leaves `main`-quality code: green `check`, `test`, `build` and e2e. Phases 0–1 are additive and carry no user-visible change. Phases 2–3 should ship as **one release**, so users see a single upgrade (v8→v10).
+
+### Phase 0 — Safety net (S)
+Two kinds of evidence for a fixed corpus.
+- **Corpus:** benchmark 10-room/200-work, sample project, plus hand-built fixtures: rectangle, L, polygon after split, partitions (free and near a wall), open wall, twin rooms with a paired hinged door (full-span, partial, unequal heights, ambiguous three-wall, splayed 1°, oblique neighbour wall), two overlapping legacy rooms, a room crossing another room’s wall, shelf with riders, wall text, wall case, floor objects incl. a support with riders, plan and elevation measurements, saved view.
+- **Goldens:** derived-output snapshots (`buildPlanScene`, `buildElevationScene` per placeable wall, `deriveScene3d`, `getProjectPlaceableWalls`, checklist rows, PDF page composition), stable JSON rounded to 0.0001 mm. They must stay byte-identical through Phase 2.
+- **Tape-measure report:** `tapeMeasureReport(project)` lists, per artwork and opening, its surface’s owning room and name, the usable surface length and height, the distance from the usable start edge to the object’s left edge, its bottom height, and its floor-space center. It is implemented once against the legacy model now, and again against the canonical model in Phase 3. **Equality across the v10 merge is the acceptance test for D5.**
+
+### Phase 1 — Pure floorplan domain (M)
+New `src/domain/floorplan/` with no app imports and no wiring: types; `migrateFloorV8ToV9`; `legacyRoomsView` (A5); `deriveFaces` and `interiorPoint` (A1, A2); `deriveSurfaces` with junction trimming (A3); `reconcileRooms` (A4); `joinTwinWalls` (A6); `splitWallAt` with the shove policy (A7); `parseSurfaceId`.
+Exit: unit tests; round-trip `legacyRoomsView(migrateV9(f)) ≡ bake(f)` on the corpus; t=0 surface lengths equal today’s wall lengths exactly; for every merge-eligible fixture, the join preserves the tape-measure report.
+
+### Phase 2 — Canonical storage behind a legacy view (M)
+- Schema v9: `Project.floor` is the canonical `Floor`, with the migration in the chain and downgrade refused as usual. Update `docs/package-format.md` (version only).
+- **Reads:** a mechanical replacement of `project.floor.rooms` with `selectLegacyRooms(project)`, which returns memoised, legacy-shaped `RoomPlacement[]` with zero offsets. Ids and wall order are preserved.
+- **Writes:** every site that writes `floor: { rooms }` (19 of them) goes through `commitLegacyRooms(project, nextRooms)`. It re-runs the v9 restructure and copies thickness and `bodySide` by wall id. **It recomputes every anchor with the migration’s own rule: `findInteriorPoint` of the room’s loop, excluding the loops of other rooms no larger than it, then of strictly smaller ones, then none.** In Phase 2, identity comes from `roomId` in the legacy view, so anchors only need to be inside. A copied anchor would be left behind when a room moves or is reshaped. A partition whose midpoint lies outside every room face stays with the room whose face is nearest (`legacyRoomsView`), so an unrelated edit never drops it.
+- **Write round-trip tests:** move room, reshape, split, delete vertex, create, delete, partition move. After each one, the legacy view re-read from the committed floor deep-equals what the writer produced, and every anchor is inside its room.
+- Exit: goldens byte-identical and the full suite green. Nothing user-visible.
+- **As built (2026-12-01):**
+  - The seam is `selectLegacyFloor(project)` (memoised legacy `Floor`) and `floorPlanFromLegacyRooms(rooms)` in `src/domain/floorplan/legacyFloor.ts`. There is no thickness/`bodySide` copy: nothing in Phase 2 can set them, so re-running the restructure is exact. Room counts read `project.floor.rooms.length` directly.
+  - Legacy **clockwise** rooms are kept: their interior is side b, so they migrate with `bodySide: "a"` and `sideNames.b`, and the legacy view reads whichever side bounds the room.
+  - A floor written by `floorPlanFromLegacyRooms` remembers its input. `selectLegacyFloor` falls back to it only when the derived view throws, which happens only for a self-intersecting vertex-drag preview. Stored floors stay strict: `floorPlanSchema` rejects a floor with no legacy view, and every save and load validates.
+  - The v8→v9 step validates the legacy floor with the v8 schema first and reports failures in the usual message format.
+  - Goldens: every floor-space output is byte-identical. The only diffs are room-local fields: placement offsets are now 0, and room vertices and `getProjectPlaceableWalls` start/end are now floor space.
+
+### Phase 3 — Readers and writers move to the floorplan API; merge ships (L)
+- Surface API (memoised): `getSurfaces`, `getSurface(id)`, `getRoomBoundary(roomId)` (ordered surfaces), `getRoomSurfaces(roomId)` (boundary, then interior walls), `getWalls`, `getWallBodies`, `roomIdAt(point)`.
+- Collapse the three copies of elevation-input assembly (`ElevationView.tsx`, `createDocumentPdf.ts`, `elevationPageMarks.tsx` `buildElevationForPage`) into one domain `elevationSceneInputs(project, surfaceId)`.
+- Re-implement the choke points on it first: `getFloorWalls`, `getRoomPlaceableWalls`, `getProjectPlaceableWalls`, `getFloorPartitions`, `deriveRoom`, plan scene, elevation scene. **The elevation scene draws from a surface’s usable extent**, which may start past 0 once walls are trimmed by a thick shared wall. 3D renders every wall with thickness > 0 the way partitions render today (two face panels plus a cap; openings cut through). Plan fills thick bodies with square ends.
+- Then migrate one feature folder at a time with an explicit old→new expression table. Port the writers to `src/domain/floorplan/edits.ts`: create rect/polygon room, create wall, move vertex, move wall, split (A7), delete vertex (merge), set length / height / thickness, move room, open/restore, delete wall, delete room. Each port keeps its existing tests through the fixture builder.
+- Ship v10 (§5) with its import switch. **Delete the pairing machinery** (reconciliation, adoption, repair, issue UI, `connectsToObjectId`). Also delete `FreestandingWall`, `Room.walls/vertices/freestandingWalls`, `RoomPlacement`, offsets, the dead CW branches in `scene3d.ts`, and the partition-vs-perimeter branching (about 40 `parseFaceWallId` call sites).
+- Exit: goldens identical except intended changes, which get line-by-line review (id spelling, merged twins); tape-measure reports identical across v8→v10 for every merged pair and every non-twin fixture; `selectLegacyRooms` gone; the user’s own projects opened and spot-checked in the browser before merge.
+
+### Phase 4 — Freestanding walls anywhere: first user-visible win (S–M)
+- The partition tool works outside rooms. Its wall is “freestanding” when no room contains it.
+- **Add wall…** with numeric length, height and thickness, from the Elevation wall picker *and* its empty state. It is placed centered at the origin for the first wall, otherwise offset clear of existing bounds, and is selected and shown. No coordinates are asked for.
+- Wall picker, Rooms panel, PDF and checklist group surfaces by room, plus a “Freestanding walls” group.
+- Doors and windows allowed on any wall, including freestanding ones (the three refusals in `openingPlacementSlice.ts` are removed).
+- New projects start with no room (Near-Term #1 tie-in). Empty states offer Add room / Draw outline / Add wall.
+
+### Phase 5 — Draw Walls tool and floor-scoped reshaping (L)
+- **Draw walls**: click to click; Enter or double-click finishes; Esc cancels; Backspace drops the last point. Live length shows the finished-face value, read out to the nearest ⅛″ (quick-todos); typing a length commits the segment (numeric/tactile parity, plan.md §2). Angle snap, vertex snap (join), wall snap (split there, A7), and grid. Closing a loop auto-creates a room.
+- Generalise the reshape handles (vertex drag, wall slide, split, merge) from room-scoped to floor-scoped. Rectangle resize handles stay whenever a room’s face is a 4-wall rectangle.
+
+### Phase 6 — Room topology UX (M)
+Subdivision and merge flows, with the “Remove dividing wall?” confirmation; “Name this area” for unroomed sub-1 m² faces; live face-to-face clearances while placing a dividing wall, reusing `partitionSpacing`; room membership shown in the inspector.
+
+### Phase 7 — Thickness polish (M)
+True mitred corners where thick walls meet (miter limit, then bevel), in plan, 3D and surface trimming; inspector thickness for every wall, plus “Set for all walls of this room”; default thickness for new room walls (D9); the explicit **Join walls** action for partial twins if D10 lands that way.
+
+### Later (not in this plan)
+Drawing walls in 3D on the same `edits.ts` commands via ground-plane hits; per-surface finishes; multi-storey.
+
+**Onboarding coupling.** Near-Term #1(a) unit hints and (b) non-drag Place don’t depend on this work and can ship now. Empty-state “Add wall” waits for Phase 4.
+
+---
+
+## 7. Regression test matrix (minimum)
+
+| Area | Cases |
+| --- | --- |
+| Migration | Every corpus fixture round-trips through v9; offsets baked; vertex-id collision re-id; overlapping and crossing legacy rooms each keep their own face and anchor; v10 rewrites wall objects and elevation measurements; full-span twin merged with the tape-measure report unchanged; splayed, oblique-neighbour, unequal-height, ambiguous and partial twins left apart with links dropped and reasons reported; `mergeTwins: false` leaves every twin apart. |
+| Topology | Rect, L, concave, room with island, antenna partition, subdivision, crossing walls, open side still bounding, nested room inside a hall, legacy overlapping rooms (no false faces), collinear chains. |
+| Surfaces | t=0 lengths equal legacy lengths; centered/a/b offsets; free-end caps; trimming against a thick neighbour at a shared vertex; side-b x reversal; opening mirrored on side b. |
+| Split (D7) | Split between objects (no moves); through an artwork (moves to its center’s segment); too wide for that segment (moves to the other); fits neither (stays flush, overlap allowed, reported); door through the junction; far face shoved too; one undo restores. |
+| Rooms | Move keeps id; wall dragged past anchor keeps id; split keeps id on anchor side; merge keeps the larger and reports the removal; delete wall that un-encloses keeps the room as “Not enclosed” (toast, no prompt); delete wall that merges is confirmed; deleting a room enclosed by shared walls leaves an unnamed area, not a new room; sliver faces skipped; anchor in no face, room kept as “Not enclosed”; closing a loop onto an existing centered wall leaves its faces put. |
+| Placement stability | Moving or thickening *another* wall never changes any artwork’s floor position; thickness change never changes interior dims of the wall’s own room. |
+| Openings | Wall-level door on a freestanding wall renders on both faces; handing mirrors on side b; merged pair keeps the hinged leaf. |
+| Undo | One commit per gesture, including reconcile, shove and confirmations; redo identical; drag previews never reconcile. |
+| Persistence | IDB load, `.sightlines` import/export, Dropbox thin heads, snapshots, cross-tab refresh at v10; older-client refusal. |
+| E2E | Draw a closed chain gives a room; draw across gives a split with a shove toast; Add wall from Elevation; door on a freestanding wall; open a fixture with twins and see one shared wall. |
+
+---
+
+## 8. Risks
+
+1. **Upgrade rewrites real files (D5).** Mitigated by a strict preservation check per pair (§5.3), a per-merge and per-leftover report, a `mergeTwins: false` reopen path, `.sightlines` backups, and checking the user’s own projects in the browser before release. Residual imperfections are accepted (D11).
+2. **Phase 3 breadth (about 90 files).** Mitigated by the legacy view (any folder can stay on it while others move), goldens, folder-sized delegations with explicit expression tables, and the full suite per folder.
+3. **Floating-point topology.** Mitigated by explicit noding through shared vertex ids, exact coordinate copies on split and join, and one `NODE_EPSILON_MM`.
+4. **Room identity surprises.** Mitigated by deterministic reconcile, dry-run confirmation for every removal, and the test matrix rows.
+5. **Per-render derivation cost.** Mitigated by WeakMap memoisation keyed on `floor`, with the benchmark fixture checked in Phase 3.
+6. **Agent traps (from memory).** Agents have embedded NUL bytes (`npm run check:nuls`), applied prettier defaults instead of the repo config, used `git stash` in a shared checkout, and started worktrees from a stale branch. Every delegation prompt restates these.
+7. **Sync and old clients.** A v10 head is refused by a stale tab, the same posture as v5/v8.
+
+---
+
+## 9. Decision register
+
+| # | Decision | Status |
+| --- | --- | --- |
+| D1 | Rooms are named anchors; boundaries are derived, never stored (Revit-style) | Proposed (technical) |
+| D2 | Reference line + `bodySide`; room walls reference their interior face | Proposed (technical) |
+| D3 | Doors/windows are wall-level; everything else is surface-level (`W#a`/`W#b`); opening pairs retired | Proposed (technical) |
+| D4 | Custom half-edge face finding, no geometry library | Proposed (technical) |
+| D5 | Twin walls auto-merge into shared walls at upgrade | **USER DECISION 2026-12-01** |
+| D6 | Closed loops and subdivisions auto-create rooms (≥ 1 m², net of holes); merging asks first; un-enclosing keeps the room “Not enclosed” | **USER DECISION 2026-12-01** |
+| D7 | Walls split where another wall meets or crosses them (Sims-style); objects at the junction are shoved to whichever side fits, overlap temporarily allowed, one toast | **USER DECISION 2026-12-01** |
+| D8 | Both faces of every physical wall are hangable. Exterior faces of room walls are listed under “Outside”; walls in no room under “Freestanding walls” | **USER DECISION 2026-12-01** |
+| D9 | Default thickness for new room walls (Phase 7) | Open |
+| D10 | Partial-overlap twins stay separate at upgrade; an explicit, previewed Join walls action merges them | **USER DECISION 2026-12-01** |
+| D12 | Face names are room-relative: stored per side (`sideNames`), compass default from the room the face looks into | **USER DECISION 2026-12-01** |
+| D11 | Migration goal is practical, not universally lossless: merge where proven safe, report exceptions, keep the original reopenable; leftover-twin opening drift accepted | **USER DECISION 2026-12-01** |
+
+---
+
+## Appendix A — Algorithms (the spec delegated implementers follow verbatim)
+
+Notation: for wall W, `S`/`E` = start/end points, `L = |E − S|`, `u = (E − S)/L`, `n = (−u.y, u.x)` (left normal), `t = thicknessMm`. Side a is left of S→E. **Face-frame rule:** a side-a x is measured from S along u; a side-b x is measured from E along −u (`x_b = L − x_ref`). **Origin-shift rule:** when a face’s origin O moves to O′ with direction d unchanged, every object on that face gets `x′ = x + dot(O − O′, d)`.
+
+**A1 Faces (per component).**
+1. Components are the walls connected through shared vertex **ids** (union-find over each wall’s two vertex ids).
+2. Within each component, each wall with L > 0 yields two half-edges: S→E carries `side: "a"` (its left is side a); E→S carries `side: "b"`. Open-side walls participate.
+3. At each vertex, sort that component’s outgoing half-edges by `atan2(dy, dx)` ascending. `next(h: u→v)` = the outgoing half-edge at v whose sorted index is index(twin(h)) − 1, wrapping. Walk the unvisited half-edges into cycles.
+4. A cycle with signed area > 0 is a bounded face. A cycle with area ≤ 0 is the component’s outer cycle; keep it for step 5.
+5. **Holes:** component C is a hole of a bounded face F from another component only if every vertex of C lies strictly inside F’s polygon and no segment of C intersects any edge of F. Partly overlapping legacy rooms are therefore not holes. If several faces qualify, take the smallest.
+6. Point-in-face = inside F’s polygon and not inside any hole’s outer-cycle polygon.
+7. Output per face: `{ id (stable: sorted boundary half-edge keys joined), componentId, halfEdges: { wallId, side }[] (cycle order), polygon, areaMm2, holeComponentIds }`.
+
+**A2 interiorPoint(face).**
+1. Use the polygon’s area centroid if point-in-face holds.
+2. Otherwise, take a horizontal line at the bbox mid-y, intersect it with every polygon and hole edge, sort the x values, pair them into inside intervals, and return the midpoint of the widest.
+3. If that fails, use the midpoint of the face’s first edge, moved 1 mm along the inward direction (left normal of the half-edge).
+
+**A3 Surfaces.**
+- **Offsets:** `offA = bodySide==="a" ? t : bodySide==="b" ? 0 : t/2`, `offB = t − offA`. The face-a line is `S + n·offA` along u; the face-b line is `S − n·offB` along u. Open walls have no surfaces.
+- **Junctions:** at each vertex V, take the walls having V as an endpoint (same component). Give each its out-direction `o` (u if V is its start, −u if V is its end) and sort by `atan2(o)` ascending. For each consecutive pair (P, Q), with Q next CCW after P and wrapping, skipping the case P = Q:
+  - The sector from o_P CCW to o_Q is bordered by P’s **left-of-o_P** face and Q’s **right-of-o_Q** face.
+  - Left-of-o_P = side a if V is P’s start, side b if V is P’s end.
+  - Right-of-o_Q = side b if V is Q’s start, side a if V is Q’s end.
+  - Intersect those two face lines to get X. If |cross(o_P, o_Q)| < 1e−9 (parallel), use no trim.
+  - If |X − V| > 4·max(t_P, t_Q) + 1 mm (acute), replace X with V’s perpendicular projection onto each face line (bevel).
+  - X trims the matching end of each of those two faces.
+- **Extent** of each face, in the reference frame along u: [trim at S or 0, trim at E or L], where a trim value = `dot(X − S, u)`. Free ends keep 0 or L. Trims may lengthen as well as shorten a face.
+- A zero-thickness wall keeps its length only when every wall at both its vertices also has t = 0. A thick neighbour trims it, and that is correct.
+- **Room:** the face (A1) containing that side’s half-edge. None means outside (room walls) or freestanding.
+
+**A4 reconcileRooms(before, after, splitFrom)** follows §4 steps 1–5. “Shared boundary length” = sum, over wall ids present in both faces after mapping through `splitFrom`, of the overlap of their reference intervals. A face counts as **created by the edit** when no before-face has the same mapped boundary wall-id set. New room: `newId()`, name = next unused “Gallery N”, `heightMm = project.defaultWallHeightMm`, anchor = `interiorPoint`. Returns `{ floor, createdRoomIds, removedRoomIds, unenclosedRoomIds }`.
+
+**A5 legacyRoomsView (Phase 2 only).**
+- For each room in `floor.rooms` order, take the face that contains its anchor (A1 step 6, smallest if several).
+- Its walls are the face’s side-a walls (every v9 room wall is CCW, side a), **in `floor.walls` array order**.
+- Its vertices are those walls’ vertices **in `floor.vertices` array order**. The migration preserves both orders, so the round trip is exact even after splits.
+- Emit `{ roomId, offsetXMm: 0, offsetYMm: 0, rotationDeg: 0, room: { id, name, heightMm, vertices, walls (with roomId), freestandingWalls } }`.
+- `freestandingWalls` = single-wall components not on any boundary whose midpoint lies in this room’s face, in `floor.walls` order, as `{ id, roomId, name, startXMm, startYMm, endXMm, endYMm, heightMm, thicknessMm, defaultCenterlineHeightMm }`.
+
+**A6 joinTwinWalls(doc, w1Id, w2Id)** runs on surface-id-normalised documents (v10 step 1 runs first), and only on pairs that pass §5 step 3 checks (a)–(e); check (f) runs on its output. With g = the gap:
+1. W1 gets `thicknessMm = g`, `bodySide = "b"`, `sideNames = { a: W1.name, b: W2.name }`.
+2. For each W2 endpoint P, the room-2 neighbour N sharing P has that endpoint re-pointed to the W1 vertex P′ (check (e) guarantees P′ is on N’s line). Apply the origin-shift rule to N’s face whose origin moved: side a if P was N’s start (O = old S, d = u_N); side b if P was N’s end (O = old E, d = −u_N). Wall-level openings on N use the side-a rule.
+3. Objects on `W2#a` move to `W1#b` with `x′ = x + dot(W2.S − W1.E, −u_W1)`. Elevation measurements on `W2#a` get the same transform on both points.
+4. Wall-level openings on W2: p = W2.S + x·u_W2, so `x′ = dot(p − W1.S, u_W1)`, and the leaf becomes `mirrorDoorLeaf(leaf)`. For a linked pair, keep the W1 opening; if it has no leaf and W2’s has one, take `mirrorDoorLeaf(W2.leaf)` (hinged wins), and delete W2’s opening. Clear `connectsToObjectId` on the survivor.
+5. Delete W2, then delete any vertex no wall references.
+
+**A7 splitWallAt(project, wallId, dRef, attach?)**
+- `0 < dRef < L` and `attach` = the id(s) of the wall(s) meeting there. A crossing wall is split first into two halves, each a separate attaching wall on one side.
+- **Refused** if any attaching wall is within 5° of parallel to W.
+- **Blocked interval per face s of W, in the reference frame:** for each attaching wall N on side s (sign of `cross(u_W, N.farEnd − S_W)`), intersect N’s face-a and face-b lines with W’s face-s line, project both points onto u_W, and take [min, max]. Union over every N on side s. If no wall attaches on s, the interval is [dRef, dRef].
+- **Shove**, for each object on face s, converted to that face’s frame. Wall-level openings test both faces’ intervals, unioned, in the reference frame.
+  - The object’s span is [x − w/2, x + w/2]. If its overlap with the blocked interval [lo, hi] is greater than 0.5 mm, it must move.
+  - Segments: left = [usableStart, lo], right = [hi, usableEnd], with usable extents from A3 before the split.
+  - target = left if x < (lo + hi)/2, else right. Place it flush against the interval in target if w ≤ target length (left: x = lo − w/2; right: x = hi + w/2). Otherwise flush in the other segment if it fits there. Otherwise flush in target, overlapping.
+  - Record each moved id.
+- **Split:** W keeps its id and [0, dRef]; a new wall (`newId()`, same height, thickness and bodySide, name + “ (2)”) takes [dRef, L] with a new shared vertex at the split point.
+  - Side-a objects and wall-level openings with x ≤ dRef stay; the rest move to the new wall with x − dRef.
+  - Side-b objects with x_b ≥ L − dRef stay on W with x_b − (L − dRef); the rest move with x_b unchanged.
+  - Elevation measurements follow the same rule as surface objects.
+- Returns `{ project, newWallId, movedObjectIds, splitFrom: { [newWallId]: wallId } }`.

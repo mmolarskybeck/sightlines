@@ -1,5 +1,6 @@
 import { CURRENT_SCHEMA_VERSION, type Project } from "../project";
 import { feetToMm, inchesToMm } from "../units/length";
+import { floorPlanFromLegacyRooms } from "../floorplan/legacyFloor";
 
 export function createSampleProject(): Project {
   const now = new Date().toISOString();
@@ -19,8 +20,7 @@ export function createSampleProject(): Project {
     savedViews: [],
     createdAt: now,
     updatedAt: now,
-    floor: {
-      rooms: [
+    floor: floorPlanFromLegacyRooms([
         {
           roomId,
           offsetXMm: 0,
@@ -73,7 +73,6 @@ export function createSampleProject(): Project {
             ]
           }
         }
-      ]
-    }
+      ])
   };
 }

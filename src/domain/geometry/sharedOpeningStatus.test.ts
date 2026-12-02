@@ -26,6 +26,7 @@ import {
   type SharedOpeningResolution,
   type SharedOpeningStatus
 } from "./sharedOpeningStatus";
+import { floorPlanFromLegacyRooms } from "../floorplan/legacyFloor";
 
 // Same fixture shape as sharedOpeningAnalysis.test.ts: room-b flush to the
 // right of room-a makes room-a's east wall (running +y) and room-b's west wall
@@ -56,7 +57,7 @@ function project(rooms: RoomPlacement[], wallObjects: WallObject[] = []): Projec
     unit: "m",
     defaultWallHeightMm: 2500,
     defaultCenterlineHeightMm: 1450,
-    floor: { rooms },
+    floor: floorPlanFromLegacyRooms(rooms),
     checklistArtworkIds: [],
     wallObjects,
     floorObjects: [],

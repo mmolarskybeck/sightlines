@@ -9,6 +9,7 @@ import { TooltipProvider } from "../ui/tooltip";
 import { ElevationView } from "./ElevationView";
 import { getElevationMeasurementCreationKeyAction } from "../../hooks/elevationMeasurementPolicy";
 import type { MeasurementToolState } from "../../hooks/useMeasurementTool";
+import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 class MockResizeObserver {
   constructor(private callback: ResizeObserverCallback) {}
@@ -61,7 +62,7 @@ function Harness({
   snapToGrid = false
 }: { gridPrecisionFloorMm?: number | null; snapToGrid?: boolean } = {}) {
   const project = createSampleProject();
-  const wall = getWallsWithGeometry(project.floor.rooms[0].room)[0];
+  const wall = getWallsWithGeometry(selectLegacyFloor(project).rooms[0].room)[0];
   const measurement = useMeasurementTool({ kind: "elevation", wallId: wall.id });
   return (
     <TooltipProvider>

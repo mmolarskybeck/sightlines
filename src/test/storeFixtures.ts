@@ -1,6 +1,7 @@
 import type { createAppStore } from "../app/store";
 import { createRectangularRoomPlacement } from "../domain/geometry/createRoom";
 import type { WallObject } from "../domain/project";
+import { floorPlanFromLegacyRooms } from "../domain/floorplan/legacyFloor";
 
 type AppStore = ReturnType<typeof createAppStore>;
 
@@ -59,8 +60,7 @@ export function abuttingRooms(
         })
       ),
       floorObjects: [],
-      floor: {
-        rooms: rooms.map((room) =>
+      floor: floorPlanFromLegacyRooms(rooms.map((room) =>
           createRectangularRoomPlacement({
             roomId: room.roomId,
             name: room.roomId,
@@ -70,8 +70,7 @@ export function abuttingRooms(
             offsetXMm: room.offsetXMm,
             offsetYMm: 0
           })
-        )
-      }
+        ))
     }
   });
 }

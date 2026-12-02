@@ -74,6 +74,11 @@ import {
   OVERLAP_BLOCKED_MESSAGE,
   roomIdOf
 } from "./store";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../domain/floorplan/legacyFloor";
+
+type LegacyPlacement = ReturnType<typeof selectLegacyFloor>["rooms"][number];
+const minX = (p: LegacyPlacement) => Math.min(...p.room.vertices.map((v) => v.xMm));
+const minY = (p: LegacyPlacement) => Math.min(...p.room.vertices.map((v) => v.yMm));
 
 describe("app store", () => {
   let repository: InMemoryProjectRepository;
@@ -438,12 +443,12 @@ describe("app store", () => {
     });
 
     it("undo restores the exact previous room geometry, not just the resized wall's length", async () => {
-      const before = store.getState().project!.floor.rooms[0].room;
+      const before = selectLegacyFloor(store.getState().project!).rooms[0].room;
 
       await store.getState().resizeWall("wall-north", feetToMm(30));
       await store.getState().undo();
 
-      const after = store.getState().project!.floor.rooms[0].room;
+      const after = selectLegacyFloor(store.getState().project!).rooms[0].room;
       expect(after).toEqual(before);
     });
   });
@@ -464,7 +469,7 @@ describe("app store", () => {
           { xMm: 0, yMm: 2000 }
         ]
       });
-      store.setState({ project: { ...project, floor: { rooms: [placement] } } });
+      store.setState({ project: { ...project, floor: floorPlanFromLegacyRooms([placement]) } });
       return placement.room.walls[0];
     }
 
@@ -525,7 +530,7 @@ describe("app store", () => {
 
     await store.getState().resizeRoomHeight("room-main", nextHeightMm);
 
-    const room = store.getState().project!.floor.rooms[0].room;
+    const room = selectLegacyFloor(store.getState().project!).rooms[0].room;
     expect(room.heightMm).toBeCloseTo(nextHeightMm);
     expect(room.walls.map((wall) => wall.heightMm)).toEqual(
       room.walls.map(() => nextHeightMm)
@@ -539,21 +544,21 @@ describe("app store", () => {
       .addFreestandingWall({ xMm: 3000, yMm: 2700 }, { xMm: 5000, yMm: 2700 });
 
     const state = store.getState();
-    const partitions = state.project!.floor.rooms[0].room.freestandingWalls;
+    const partitions = selectLegacyFloor(state.project!).rooms[0].room.freestandingWalls;
     expect(partitions).toHaveLength(1);
     expect(partitions[0].roomId).toBe("room-main");
     expect(freestandingWallIdOf(state.selection)).toBe(partitions[0].id);
     expect(state.undoStack.at(-1)?.label).toBe("Add partition");
 
     await store.getState().undo();
-    expect(store.getState().project!.floor.rooms[0].room.freestandingWalls).toHaveLength(0);
+    expect(selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls).toHaveLength(0);
   });
 
   it("addFreestandingWall refuses a partition drawn outside every room", async () => {
     await store
       .getState()
       .addFreestandingWall({ xMm: 90_000, yMm: 90_000 }, { xMm: 92_000, yMm: 90_000 });
-    expect(store.getState().project!.floor.rooms[0].room.freestandingWalls).toHaveLength(0);
+    expect(selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls).toHaveLength(0);
     expect(store.getState().error).toMatch(/inside a room/i);
   });
 
@@ -561,13 +566,13 @@ describe("app store", () => {
     await store
       .getState()
       .addFreestandingWall({ xMm: 3000, yMm: 2700 }, { xMm: 5000, yMm: 2700 });
-    const source = store.getState().project!.floor.rooms[0].room.freestandingWalls[0];
+    const source = selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls[0];
     const undoBefore = store.getState().undoStack.length;
 
     await store.getState().duplicateFreestandingWall(source.id, { xMm: 6000, yMm: 4000 });
 
     const state = store.getState();
-    const walls = state.project!.floor.rooms[0].room.freestandingWalls;
+    const walls = selectLegacyFloor(state.project!).rooms[0].room.freestandingWalls;
     expect(walls).toHaveLength(2);
     const copy = walls.find((wall) => wall.id !== source.id)!;
     expect((copy.startXMm + copy.endXMm) / 2).toBeCloseTo(6000);
@@ -579,21 +584,21 @@ describe("app store", () => {
     expect(state.undoStack.at(-1)?.label).toBe("Duplicate partition");
 
     await state.undo();
-    expect(store.getState().project!.floor.rooms[0].room.freestandingWalls).toHaveLength(1);
+    expect(selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls).toHaveLength(1);
   });
 
   it("duplicateFreestandingWall reports an invalid drop without committing", async () => {
     await store
       .getState()
       .addFreestandingWall({ xMm: 3000, yMm: 2700 }, { xMm: 5000, yMm: 2700 });
-    const source = store.getState().project!.floor.rooms[0].room.freestandingWalls[0];
+    const source = selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls[0];
     const undoBefore = store.getState().undoStack.length;
 
     await store
       .getState()
       .duplicateFreestandingWall(source.id, { xMm: 100_000, yMm: 100_000 });
 
-    expect(store.getState().project!.floor.rooms[0].room.freestandingWalls).toHaveLength(1);
+    expect(selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls).toHaveLength(1);
     expect(store.getState().undoStack).toHaveLength(undoBefore);
     expect(store.getState().error).toMatch(/inside a room/i);
   });
@@ -602,7 +607,7 @@ describe("app store", () => {
     await store
       .getState()
       .addFreestandingWall({ xMm: 3000, yMm: 2700 }, { xMm: 5000, yMm: 2700 });
-    const beforeRoom = store.getState().project!.floor.rooms[0].room;
+    const beforeRoom = selectLegacyFloor(store.getState().project!).rooms[0].room;
     const before = beforeRoom.freestandingWalls[0];
     const current = getPartitionClearances(beforeRoom, before).normal.plus.hit!.distanceMm;
 
@@ -611,7 +616,7 @@ describe("app store", () => {
       .setFreestandingWallClearance(before.id, "normal-plus", current - 200);
 
     const state = store.getState();
-    const afterRoom = state.project!.floor.rooms[0].room;
+    const afterRoom = selectLegacyFloor(state.project!).rooms[0].room;
     const moved = afterRoom.freestandingWalls[0];
     expect(moved.startYMm).toBeCloseTo(before.startYMm + 200);
     expect(moved.endYMm).toBeCloseTo(before.endYMm + 200);
@@ -622,7 +627,7 @@ describe("app store", () => {
 
     await state.undo();
     expect(
-      store.getState().project!.floor.rooms[0].room.freestandingWalls[0].startYMm
+      selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls[0].startYMm
     ).toBeCloseTo(before.startYMm);
   });
 
@@ -630,7 +635,7 @@ describe("app store", () => {
     await store
       .getState()
       .addFreestandingWall({ xMm: 3000, yMm: 2700 }, { xMm: 5000, yMm: 2700 });
-    const wall = store.getState().project!.floor.rooms[0].room.freestandingWalls[0];
+    const wall = selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls[0];
     const undoBefore = store.getState().undoStack.length;
 
     await store.getState().setFreestandingWallClearance(wall.id, "normal-plus", 100_000);
@@ -643,7 +648,7 @@ describe("app store", () => {
     await store
       .getState()
       .addFreestandingWall({ xMm: 3000, yMm: 2700 }, { xMm: 5000, yMm: 2700 });
-    const partitionId = store.getState().project!.floor.rooms[0].room.freestandingWalls[0].id;
+    const partitionId = selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls[0].id;
 
     const project = store.getState().project!;
     store.setState({
@@ -678,19 +683,19 @@ describe("app store", () => {
     await store.getState().deleteFreestandingWall(partitionId);
 
     expect(store.getState().project!.wallObjects).toHaveLength(0);
-    expect(store.getState().project!.floor.rooms[0].room.freestandingWalls).toHaveLength(0);
+    expect(selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls).toHaveLength(0);
     expect(store.getState().undoStack.length).toBe(undoBefore + 1);
 
     await store.getState().undo();
     expect(store.getState().project!.wallObjects).toHaveLength(2);
-    expect(store.getState().project!.floor.rooms[0].room.freestandingWalls).toHaveLength(1);
+    expect(selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls).toHaveLength(1);
   });
 
   it("deleteRoom cascades to a partition's face objects", async () => {
     await store
       .getState()
       .addFreestandingWall({ xMm: 3000, yMm: 2700 }, { xMm: 5000, yMm: 2700 });
-    const partitionId = store.getState().project!.floor.rooms[0].room.freestandingWalls[0].id;
+    const partitionId = selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls[0].id;
     const project = store.getState().project!;
     store.setState({
       project: {
@@ -711,7 +716,7 @@ describe("app store", () => {
     });
 
     await store.getState().deleteRoom("room-main");
-    expect(store.getState().project!.floor.rooms).toHaveLength(0);
+    expect(selectLegacyFloor(store.getState().project!).rooms).toHaveLength(0);
     expect(store.getState().project!.wallObjects).toHaveLength(0);
   });
 
@@ -719,7 +724,7 @@ describe("app store", () => {
     await store
       .getState()
       .addFreestandingWall({ xMm: 3000, yMm: 2700 }, { xMm: 5000, yMm: 2700 });
-    const partitionId = store.getState().project!.floor.rooms[0].room.freestandingWalls[0].id;
+    const partitionId = selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls[0].id;
     const faceId = `${partitionId}#a`;
 
     await store.getState().addOpening(faceId, "door");
@@ -740,7 +745,7 @@ describe("app store", () => {
     await store
       .getState()
       .addFreestandingWall({ xMm: 3000, yMm: 3500 }, { xMm: 5000, yMm: 3500 });
-    const room = () => store.getState().project!.floor.rooms[0].room;
+    const room = () => selectLegacyFloor(store.getState().project!).rooms[0].room;
     const [defaultPartition, overriddenPartition] = room().freestandingWalls;
     const previousRoomHeightMm = room().heightMm;
 
@@ -875,17 +880,15 @@ describe("app store", () => {
 
     it("leaves existing walls' heightMm unchanged", async () => {
       const before = store.getState().project!;
-      const wallHeightsBefore = before.floor.rooms.flatMap((placement) =>
+      const wallHeightsBefore = selectLegacyFloor(before).rooms.flatMap((placement) =>
         placement.room.walls.map((wall) => wall.heightMm)
       );
 
       await store.getState().setDefaultWallHeightMm(2_500);
 
-      const wallHeightsAfter = store
-        .getState()
-        .project!.floor.rooms.flatMap((placement) =>
-          placement.room.walls.map((wall) => wall.heightMm)
-        );
+      const wallHeightsAfter = selectLegacyFloor(store.getState().project!).rooms.flatMap(
+        (placement) => placement.room.walls.map((wall) => wall.heightMm)
+      );
       expect(wallHeightsAfter).toEqual(wallHeightsBefore);
     });
 
@@ -893,7 +896,7 @@ describe("app store", () => {
       await store.getState().setDefaultWallHeightMm(2_500);
       await store.getState().addRectangleRoom();
 
-      const added = store.getState().project!.floor.rooms.at(-1)!;
+      const added = selectLegacyFloor(store.getState().project!).rooms.at(-1)!;
       expect(added.room.walls.every((wall) => wall.heightMm === 2_500)).toBe(true);
     });
 
@@ -1002,24 +1005,24 @@ describe("app store", () => {
     await store.getState().renameRoom("room-main", "East Gallery");
 
     let state = store.getState();
-    expect(state.project!.floor.rooms[0].room.name).toBe("East Gallery");
+    expect(selectLegacyFloor(state.project!).rooms[0].room.name).toBe("East Gallery");
     expect(state.undoStack).toHaveLength(1);
     expect(state.undoStack.at(-1)?.label).toBe("Rename room");
-    expect(repository.projects.get(state.project!.id)!.floor.rooms[0].room.name).toBe(
-      "East Gallery"
-    );
+    expect(
+      selectLegacyFloor(repository.projects.get(state.project!.id)!).rooms[0].room.name
+    ).toBe("East Gallery");
 
     await store.getState().undo();
 
     state = store.getState();
-    expect(state.project!.floor.rooms[0].room.name).toBe("Main Gallery");
+    expect(selectLegacyFloor(state.project!).rooms[0].room.name).toBe("Main Gallery");
   });
 
   it("skips no-op, empty, and missing room renames", async () => {
     const before = store.getState().project!;
 
     await store.getState().renameRoom("room-main", "   ");
-    await store.getState().renameRoom("room-main", before.floor.rooms[0].room.name);
+    await store.getState().renameRoom("room-main", selectLegacyFloor(before).rooms[0].room.name);
     await store.getState().renameRoom("missing-room", "Back Gallery");
 
     expect(store.getState().undoStack).toHaveLength(0);
@@ -1030,7 +1033,7 @@ describe("app store", () => {
     await store.getState().addRectangleRoom();
     await store.getState().addOpening("room-2-wall-north", "door");
 
-    expect(store.getState().project!.floor.rooms).toHaveLength(2);
+    expect(selectLegacyFloor(store.getState().project!).rooms).toHaveLength(2);
     expect(store.getState().project!.wallObjects).toHaveLength(1);
     expect(store.getState().wallContextId).toBe("room-2-wall-north");
     expect(
@@ -1040,7 +1043,7 @@ describe("app store", () => {
     await store.getState().deleteRoom("room-2");
 
     let state = store.getState();
-    expect(state.project!.floor.rooms.map((placement) => placement.roomId)).toEqual([
+    expect(selectLegacyFloor(state.project!).rooms.map((placement) => placement.roomId)).toEqual([
       "room-main"
     ]);
     expect(state.project!.wallObjects).toEqual([]);
@@ -1053,7 +1056,7 @@ describe("app store", () => {
     await store.getState().undo();
 
     state = store.getState();
-    expect(state.project!.floor.rooms.map((placement) => placement.roomId)).toEqual([
+    expect(selectLegacyFloor(state.project!).rooms.map((placement) => placement.roomId)).toEqual([
       "room-main",
       "room-2"
     ]);
@@ -1082,8 +1085,8 @@ describe("app store", () => {
     await store.getState().addPolygonRoom(lShape);
 
     const state = store.getState();
-    expect(state.project!.floor.rooms).toHaveLength(2);
-    const added = state.project!.floor.rooms[1];
+    expect(selectLegacyFloor(state.project!).rooms).toHaveLength(2);
+    const added = selectLegacyFloor(state.project!).rooms[1];
     expect(added.roomId).toBe("room-2");
     expect(added.room.walls).toHaveLength(6);
     expect(state.undoStack).toHaveLength(1);
@@ -1093,7 +1096,7 @@ describe("app store", () => {
     expect(state.viewMode).toBe("plan");
 
     await store.getState().undo();
-    expect(store.getState().project!.floor.rooms).toHaveLength(1);
+    expect(selectLegacyFloor(store.getState().project!).rooms).toHaveLength(1);
   });
 
   it("addPolygonRoom rejects a self-intersecting outline without committing", async () => {
@@ -1121,11 +1124,13 @@ describe("app store", () => {
     });
 
     const state = store.getState();
-    expect(state.project!.floor.rooms).toHaveLength(2);
-    const added = state.project!.floor.rooms[1];
+    expect(selectLegacyFloor(state.project!).rooms).toHaveLength(2);
+    const added = selectLegacyFloor(state.project!).rooms[1];
     expect(added.roomId).toBe("room-2");
-    expect(added.offsetXMm).toBe(12_000);
+    expect(added.offsetXMm).toBe(0);
     expect(added.offsetYMm).toBe(0);
+    expect(Math.min(...added.room.vertices.map((v) => v.xMm))).toBeCloseTo(12_000);
+    expect(Math.min(...added.room.vertices.map((v) => v.yMm))).toBeCloseTo(0);
     expect(added.room.walls).toHaveLength(4);
     expect(state.undoStack).toHaveLength(1);
     expect(state.undoStack.at(-1)?.label).toBe("Add Gallery 2");
@@ -1134,7 +1139,7 @@ describe("app store", () => {
     expect(state.viewMode).toBe("plan");
 
     await store.getState().undo();
-    expect(store.getState().project!.floor.rooms).toHaveLength(1);
+    expect(selectLegacyFloor(store.getState().project!).rooms).toHaveLength(1);
   });
 
   it("addDrawnRectangleRoom rejects non-positive dimensions without committing", async () => {
@@ -1276,7 +1281,7 @@ describe("app store", () => {
 
       const state = store.getState();
       expect(state.undoStack.at(-1)?.label).toBe("Split wall");
-      const room = state.project!.floor.rooms[0].room;
+      const room = selectLegacyFloor(state.project!).rooms[0].room;
       expect(room.walls).toHaveLength(5);
       const firstWall = room.walls.find((wall) => wall.id === "wall-north")!;
       expect(firstWall.startVertexId).toBe("v-nw");
@@ -1308,7 +1313,7 @@ describe("app store", () => {
 
       const state = store.getState();
       expect(state.undoStack.at(-1)?.label).toBe("Delete room corner");
-      const room = state.project!.floor.rooms[0].room;
+      const room = selectLegacyFloor(state.project!).rooms[0].room;
       expect(room.vertices).toHaveLength(3);
       expect(room.walls.some((wall) => wall.id === "wall-east")).toBe(false);
       expect(state.wallContextId).toBe("wall-north");
@@ -1316,22 +1321,20 @@ describe("app store", () => {
 
     it("rejects removing a vertex that would leave fewer than three corners", async () => {
       const project = store.getState().project!;
-      const room = project.floor.rooms[0].room;
+      const room = selectLegacyFloor(project).rooms[0].room;
       store.setState({
         project: {
           ...project,
-          floor: {
-            rooms: [
+          floor: floorPlanFromLegacyRooms([
               {
-                ...project.floor.rooms[0],
+                ...selectLegacyFloor(project).rooms[0],
                 room: {
                   ...room,
                   vertices: room.vertices.filter((vertex) => vertex.id !== "v-sw"),
                   walls: [room.walls[0], room.walls[1], { ...room.walls[2], endVertexId: "v-nw" }]
                 }
               }
-            ]
-          }
+            ])
         }
       });
       const before = store.getState().project!;
@@ -1347,7 +1350,7 @@ describe("app store", () => {
 
   describe("moveRoom", () => {
     it("updates a room's placement offsets, persists, and is undoable/redoable", async () => {
-      const before = store.getState().project!.floor.rooms[0];
+      const before = selectLegacyFloor(store.getState().project!).rooms[0];
       expect(before.offsetXMm).toBe(0);
       expect(before.offsetYMm).toBe(0);
 
@@ -1356,26 +1359,30 @@ describe("app store", () => {
       let state = store.getState();
       expect(state.undoStack).toHaveLength(1);
       expect(state.undoStack.at(-1)?.label).toBe("Move room");
-      let placement = state.project!.floor.rooms[0];
-      expect(placement.offsetXMm).toBeCloseTo(feetToMm(10));
-      expect(placement.offsetYMm).toBeCloseTo(feetToMm(5));
-      const persisted = repository.projects.get(state.project!.id)!;
-      expect(persisted.floor.rooms[0].offsetXMm).toBeCloseTo(feetToMm(10));
-
-      await store.getState().undo();
-      placement = store.getState().project!.floor.rooms[0];
+      let placement = selectLegacyFloor(state.project!).rooms[0];
       expect(placement.offsetXMm).toBe(0);
       expect(placement.offsetYMm).toBe(0);
+      expect(minX(placement)).toBeCloseTo(minX(before) + feetToMm(10));
+      expect(minY(placement)).toBeCloseTo(minY(before) + feetToMm(5));
+      const persisted = repository.projects.get(state.project!.id)!;
+      expect(minX(selectLegacyFloor(persisted).rooms[0])).toBeCloseTo(
+        minX(before) + feetToMm(10)
+      );
+
+      await store.getState().undo();
+      placement = selectLegacyFloor(store.getState().project!).rooms[0];
+      expect(minX(placement)).toBeCloseTo(minX(before));
+      expect(minY(placement)).toBeCloseTo(minY(before));
 
       await store.getState().redo();
-      placement = store.getState().project!.floor.rooms[0];
-      expect(placement.offsetXMm).toBeCloseTo(feetToMm(10));
-      expect(placement.offsetYMm).toBeCloseTo(feetToMm(5));
+      placement = selectLegacyFloor(store.getState().project!).rooms[0];
+      expect(minX(placement)).toBeCloseTo(minX(before) + feetToMm(10));
+      expect(minY(placement)).toBeCloseTo(minY(before) + feetToMm(5));
     });
 
     it("is a no-op (no undo entry) when the offsets are unchanged", async () => {
       const before = store.getState().project!;
-      const placement = before.floor.rooms[0];
+      const placement = selectLegacyFloor(before).rooms[0];
 
       await store.getState().moveRoom("room-main", placement.offsetXMm, placement.offsetYMm);
 
@@ -1427,7 +1434,7 @@ describe("app store", () => {
   it("rejects a same-version project that fails validation, and leaves the current project untouched", async () => {
     const before = store.getState().project;
     const broken = createSampleProject();
-    broken.floor.rooms[0].room.walls[0].startVertexId = "missing";
+    broken.floor.walls[0].startVertexId = "missing";
 
     await store.getState().importProjectJson(JSON.stringify(broken));
 
@@ -1683,8 +1690,7 @@ describe("app store", () => {
           ...spec
         })),
         floorObjects: [],
-        floor: {
-          rooms: [
+        floor: floorPlanFromLegacyRooms([
             createRectangularRoomPlacement({
               roomId: "room-a",
               name: "Room A",
@@ -1703,8 +1709,7 @@ describe("app store", () => {
               offsetXMm: 4000,
               offsetYMm: 0
             })
-          ]
-        }
+          ])
       };
     }
 
@@ -4503,9 +4508,9 @@ describe("app store", () => {
 
       it("re-anchors an artwork member onto another wall (wallId), keeping hang height, in one undo entry", async () => {
         const art = await placeArtworkOnWall(500, 1450);
-        const otherWall = store
-          .getState()
-          .project!.floor.rooms[0].room.walls.find((wall) => wall.id !== art.wall.id)!;
+        const otherWall = selectLegacyFloor(store.getState().project!).rooms[0].room.walls.find(
+          (wall) => wall.id !== art.wall.id
+        )!;
         const undoStackBefore = store.getState().undoStack.length;
 
         await store
@@ -4707,7 +4712,7 @@ describe("app store", () => {
 
         // Parallel to the wall, 400 mm into the room (interior = LEFT normal of
         // start→end), covering 200..2000 along the run.
-        const floorWall = getFloorWalls(store.getState().project!.floor).find(
+        const floorWall = getFloorWalls(selectLegacyFloor(store.getState().project!)).find(
           (wall) => wall.id === wallId
         )!;
         const uxMm = (floorWall.endFloorMm.xMm - floorWall.startFloorMm.xMm) / floorWall.lengthMm;
@@ -4718,7 +4723,7 @@ describe("app store", () => {
         });
         await store.getState().addFreestandingWall(at(200), at(2000));
         const partition =
-          store.getState().project!.floor.rooms.flatMap((placement) =>
+          selectLegacyFloor(store.getState().project!).rooms.flatMap((placement) =>
             placement.room.freestandingWalls
           )[0];
         expect(partition).toBeDefined();
@@ -4750,7 +4755,7 @@ describe("app store", () => {
           const a = await placeArtworkOnWall(2600, 1450, 400);
           const b = await placeArtworkOnWall(3200, 1450, 400);
 
-          const floorWall = getFloorWalls(store.getState().project!.floor).find(
+          const floorWall = getFloorWalls(selectLegacyFloor(store.getState().project!)).find(
             (wall) => wall.id === wallId
           )!;
           const uxMm =
@@ -4789,7 +4794,7 @@ describe("app store", () => {
 
         it("centers on the wall itself once the partition is gone", async () => {
           await twoWorksInAPartitionBay();
-          const partitionId = store.getState().project!.floor.rooms.flatMap(
+          const partitionId = selectLegacyFloor(store.getState().project!).rooms.flatMap(
             (placement) => placement.room.freestandingWalls
           )[0].id;
           const ids = objectIdsOf(store.getState().selection);

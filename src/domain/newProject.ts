@@ -22,8 +22,6 @@ export function createBlankProject(title: string): Project {
     referenceMeasurements: [],
     createdAt: now,
     updatedAt: now,
-    floor: {
-      rooms: []
-    }
+    floor: { vertices: [], walls: [], rooms: [] }
   };
 }

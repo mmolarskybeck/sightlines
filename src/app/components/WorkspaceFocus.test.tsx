@@ -7,6 +7,7 @@ import { useAppStore } from "../store";
 import { ElevationView } from "./elevation/ElevationView";
 import { PlanView } from "./plan/PlanView";
 import { TooltipProvider } from "./ui/tooltip";
+import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 class MockResizeObserver {
   observe() {}
@@ -77,7 +78,7 @@ describe("workspace focus handoff", () => {
   it("focuses the elevation workspace on pointer down", async () => {
     const project = createSampleProject();
     useAppStore.setState({ project });
-    const wall = getWallsWithGeometry(project.floor.rooms[0].room)[0];
+    const wall = getWallsWithGeometry(selectLegacyFloor(project).rooms[0].room)[0];
     const { container } = render(
       <TooltipProvider>
         <button type="button">Focused control</button>
@@ -111,7 +112,7 @@ describe("workspace focus handoff", () => {
   it("moves focus between wall step buttons when the opposite arrow key is pressed", () => {
     const project = createSampleProject();
     useAppStore.setState({ project });
-    const roomPlacement = project.floor.rooms[0];
+    const roomPlacement = selectLegacyFloor(project).rooms[0];
     const roomWalls = getWallsWithGeometry(roomPlacement.room);
     const wall = roomWalls[0];
     const walls = roomWalls.slice(0, 2).map((entry) => ({

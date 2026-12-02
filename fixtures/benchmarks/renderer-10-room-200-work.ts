@@ -4,6 +4,7 @@ import {
   type Project,
   type WallObject
 } from "../../src/domain/project";
+import { floorPlanFromLegacyRooms } from "../../src/domain/floorplan/legacyFloor";
 
 /**
  * Deterministic renderer fixture: 10 rooms, 40 walls, and 200 placements.
@@ -109,8 +110,8 @@ export const rendererBenchmarkProject: Project = {
   savedViews: [],
   createdAt: "2026-07-11T00:00:00.000Z",
   updatedAt: "2026-07-11T00:00:00.000Z",
-  floor: {
-    rooms: rooms.map(({ roomId, x, y, vertices, walls }) => ({
+  floor: floorPlanFromLegacyRooms(
+    rooms.map(({ roomId, x, y, vertices, walls }) => ({
       roomId,
       offsetXMm: x,
       offsetYMm: y,
@@ -124,5 +125,5 @@ export const rendererBenchmarkProject: Project = {
         freestandingWalls: []
       }
     }))
-  }
+  )
 };

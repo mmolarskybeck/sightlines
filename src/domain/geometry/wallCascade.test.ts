@@ -18,6 +18,7 @@ import {
   openWallInProject,
   restoreWallInProject
 } from "./wallCascade";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Same abutting-rooms geometry as sharedWalls.test.ts: room-b flush to the
 // right of room-a makes room-a's east wall and room-b's west wall a coincident
@@ -47,7 +48,7 @@ function project(rooms: RoomPlacement[], overrides: Partial<Project> = {}): Proj
     unit: "m",
     defaultWallHeightMm: 2500,
     defaultCenterlineHeightMm: 1450,
-    floor: { rooms },
+    floor: floorPlanFromLegacyRooms(rooms),
     checklistArtworkIds: [],
     wallObjects: [],
     floorObjects: [],
@@ -267,7 +268,7 @@ describe("openWallInProject", () => {
     // The unhang: the placement is gone, the work is still on the checklist.
     expect(next.checklistArtworkIds).toEqual(["art-1-work"]);
     // The loop is untouched — the wall record stays in room.walls.
-    expect(next.floor.rooms[0].room.walls).toHaveLength(4);
+    expect(selectLegacyFloor(next).rooms[0].room.walls).toHaveLength(4);
   });
 
   it("leaves other walls' objects and floor objects untouched", () => {
@@ -369,7 +370,7 @@ describe("openWallInProject — splitting a counterpart that outruns the wall", 
 
   it("splits the long counterpart and opens only the backing segment", () => {
     const p = alcove();
-    const before = p.floor.rooms[0].room.walls.length;
+    const before = selectLegacyFloor(p).rooms[0].room.walls.length;
 
     const { project: next } = openedProject(openWallInProject(p, B_WEST));
 
@@ -378,7 +379,7 @@ describe("openWallInProject — splitting a counterpart that outruns the wall", 
 
     // room-a's east wall became two: the backed segment (open) and the
     // remainder (still solid).
-    const roomA = next.floor.rooms.find((r) => r.roomId === "room-a")!.room;
+    const roomA = selectLegacyFloor(next).rooms.find((r) => r.roomId === "room-a")!.room;
     expect(roomA.walls.length).toBe(before + 1);
 
     const open = roomA.walls.filter((w) => w.isOpenSide === true);
@@ -395,7 +396,7 @@ describe("openWallInProject — splitting a counterpart that outruns the wall", 
     const p = alcove();
     const { project: next } = openedProject(openWallInProject(p, B_WEST));
 
-    const roomA = next.floor.rooms.find((r) => r.roomId === "room-a")!.room;
+    const roomA = selectLegacyFloor(next).rooms.find((r) => r.roomId === "room-a")!.room;
     // splitWall gives the far segment a fresh `-wall-split-` id, so identify
     // the remainder as the solid wall that is none of the other three sides.
     const otherSides = ["room-a-wall-north", "room-a-wall-south", "room-a-wall-west"];
@@ -439,7 +440,7 @@ describe("openWallInProject — splitting a counterpart that outruns the wall", 
     expect(isWallOpen(next, A_EAST)).toBe(true);
     expect(isWallOpen(next, B_WEST)).toBe(true);
     // No split: the long wall opened whole.
-    expect(next.floor.rooms.find((r) => r.roomId === "room-a")!.room.walls).toHaveLength(4);
+    expect(selectLegacyFloor(next).rooms.find((r) => r.roomId === "room-a")!.room.walls).toHaveLength(4);
   });
 });
 
@@ -461,11 +462,9 @@ describe("restoreWallInProject", () => {
     // Slide room-b away: the former twins are no longer coincident.
     const separated: Project = {
       ...opened,
-      floor: {
-        rooms: opened.floor.rooms.map((placement) =>
+      floor: floorPlanFromLegacyRooms(selectLegacyFloor(opened).rooms.map((placement) =>
           placement.roomId === "room-b" ? { ...placement, offsetXMm: 20000 } : placement
-        )
-      }
+        ))
     };
 
     const { project: restored } = restoreWallInProject(separated, A_EAST);
@@ -492,7 +491,7 @@ describe("restoreWallInProject", () => {
     const opened = openedProject(openWallInProject(p, A_NORTH)).project;
     const { project: restored } = restoreWallInProject(opened, A_NORTH);
 
-    const wall = restored.floor.rooms[0].room.walls.find((w) => w.id === A_NORTH);
+    const wall = selectLegacyFloor(restored).rooms[0].room.walls.find((w) => w.id === A_NORTH);
     expect(wall).toBeDefined();
     expect("isOpenSide" in (wall as object)).toBe(false);
   });

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Artwork, Project } from "../../../domain/project";
 import { TooltipProvider } from "../ui/tooltip";
 import { ChecklistEditorView } from "./ChecklistEditorView";
+import { floorPlanFromLegacyRooms } from "../../../domain/floorplan/legacyFloor";
 
 afterEach(cleanup);
 
@@ -21,7 +22,7 @@ const project = {
   title: "P",
   unit: "ft",
   checklistArtworkIds: ["a1", "a2"],
-  floor: { rooms: [] },
+  floor: floorPlanFromLegacyRooms([]),
   wallObjects: [],
   floorObjects: [],
   defaultWallHeightMm: 3000,

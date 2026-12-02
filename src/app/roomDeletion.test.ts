@@ -14,6 +14,7 @@ import {
   summarizeRoomContents
 } from "./roomDeletion";
 import { NO_SELECTION, type Selection } from "./store/selectionSlice";
+import { floorPlanFromLegacyRooms } from "../domain/floorplan/legacyFloor";
 
 function buildProject({
   wallObjects = [],
@@ -49,7 +50,7 @@ function buildProject({
     floorObjects,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
-    floor: { rooms: [placement] }
+    floor: floorPlanFromLegacyRooms([placement])
   };
   return { project, placement };
 }

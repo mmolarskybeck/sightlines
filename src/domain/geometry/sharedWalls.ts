@@ -7,6 +7,7 @@ import {
 import { floorWallDirection, getFloorWalls, projectPointToWall } from "./planObjects";
 import { clamp } from "./scalar";
 import { dot, pointAlong, pointToLineDistance, projectScalar } from "./vector";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Two abutting rooms are modeled as two geometrically coincident perimeter
 // walls, one per room ("coincident twin walls"): the rooms' loops run in
@@ -111,7 +112,7 @@ function boundaryBetween(
 // depend on whether some particular door happens to fit it, or resizing a door
 // would change the topology of its own room.
 export function findSharedBoundary(project: Project, wallId: string): SharedBoundaryResult {
-  const walls = getFloorWalls(project.floor);
+  const walls = getFloorWalls(selectLegacyFloor(project));
   const source = walls.find((wall) => wall.id === wallId);
   if (!source) return { status: "none" };
 
@@ -140,7 +141,7 @@ export function areSharedBoundaryWalls(
   wallIdA: string,
   wallIdB: string
 ): boolean {
-  const walls = getFloorWalls(project.floor);
+  const walls = getFloorWalls(selectLegacyFloor(project));
   const a = walls.find((wall) => wall.id === wallIdA);
   const b = walls.find((wall) => wall.id === wallIdB);
   if (!a || !b) return false;
@@ -158,7 +159,7 @@ export function mirrorOpeningXMm(
   toWallId: string,
   fromXMm: number
 ): number | null {
-  const walls = getFloorWalls(project.floor);
+  const walls = getFloorWalls(selectLegacyFloor(project));
   const from = walls.find((wall) => wall.id === fromWallId);
   const to = walls.find((wall) => wall.id === toWallId);
   if (!from || !to || from.lengthMm <= 0 || to.lengthMm <= 0) return null;
@@ -193,7 +194,7 @@ export function sameDoorLeaf(a: DoorLeaf | undefined, b: DoorLeaf | undefined): 
 // The room that owns a wall id (perimeter walls are listed on the room record).
 // Faces belong to a room too but are excluded from twin candidacy upstream.
 function roomIdOfWall(project: Project, wallId: string): string | null {
-  for (const placement of project.floor.rooms) {
+  for (const placement of selectLegacyFloor(project).rooms) {
     if (placement.room.walls.some((wall) => wall.id === wallId)) return placement.roomId;
   }
   return null;

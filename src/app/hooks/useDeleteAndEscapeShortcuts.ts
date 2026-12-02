@@ -7,6 +7,7 @@ import type { DialogsHandle } from "./useDialogs";
 import { shouldDeleteRoomOnKey, summarizeRoomContents } from "../roomDeletion";
 import { buildOpenWallRequest, shouldOpenWallOnKey } from "../wallOpening";
 import type { Project } from "../../domain/project";
+import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 export type UseDeleteAndEscapeShortcutsParams = {
   suspended?: boolean;
@@ -144,7 +145,7 @@ export function useDeleteAndEscapeShortcuts({
         selection
       });
       if (roomIdToDelete) {
-        const placement = project.floor.rooms.find(
+        const placement = selectLegacyFloor(project).rooms.find(
           (candidate) => candidate.roomId === roomIdToDelete
         );
         if (!placement) return;

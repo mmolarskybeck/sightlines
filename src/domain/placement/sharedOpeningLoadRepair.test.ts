@@ -10,6 +10,7 @@ import type {
 import { CURRENT_SCHEMA_VERSION } from "../project";
 import { DOOR_HEIGHT_MM, DOOR_WIDTH_MM } from "./createOpening";
 import { repairSharedOpeningsOnLoad } from "./sharedOpeningLoadRepair";
+import { floorPlanFromLegacyRooms } from "../floorplan/legacyFloor";
 
 // Same fixture shape as sharedOpeningAnalysis.test.ts: room-b flush to the
 // right of room-a makes room-a's east wall and room-b's west wall one
@@ -34,7 +35,7 @@ function project(rooms: RoomPlacement[], wallObjects: WallObject[] = []): Projec
     unit: "m",
     defaultWallHeightMm: 2500,
     defaultCenterlineHeightMm: 1450,
-    floor: { rooms },
+    floor: floorPlanFromLegacyRooms(rooms),
     checklistArtworkIds: [],
     wallObjects,
     floorObjects: [],

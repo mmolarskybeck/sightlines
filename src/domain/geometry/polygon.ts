@@ -119,7 +119,7 @@ export function isSimplePolygon(points: Point[]): boolean {
   return true;
 }
 
-// Twice the signed area — sign is the winding: > 0 is counter-clockwise in
+// The signed area (shoelace sum / 2) — sign is the winding: > 0 is counter-clockwise in
 // math y-up (the signed-area convention `deriveScene3d` and the polygon-room
 // constructor both key off of).
 export function signedAreaMm2(points: Point[]): number {

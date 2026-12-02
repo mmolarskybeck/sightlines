@@ -1,6 +1,7 @@
 import type { Project } from "../project";
 import { clearOpeningPartners } from "../placement/openingPairs";
 import { faceWallIdsOf } from "./freestandingWalls";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // The single home for the room-deletion cascade rule. Deleting a room prunes
 // every wallObject that hangs on the room — both on its perimeter walls AND on
@@ -18,7 +19,7 @@ export type RoomCascadeScope = {
 // Scope of what a room deletion cascades away, for the given room. Returns
 // empty sets when the room is not on the floor.
 export function getRoomCascadeScope(project: Project, roomId: string): RoomCascadeScope {
-  const roomPlacement = project.floor.rooms.find(
+  const roomPlacement = selectLegacyFloor(project).rooms.find(
     (placement) => placement.roomId === roomId
   );
   const wallIds = new Set<string>();
@@ -53,7 +54,7 @@ export function deleteRoomFromProject(
   const scope = getRoomCascadeScope(project, roomId);
   const removedObjectIds = scope.cascadedWallObjectIds;
 
-  const nextRooms = project.floor.rooms.filter(
+  const nextRooms = selectLegacyFloor(project).rooms.filter(
     (placement) => placement.roomId !== roomId
   );
   const survivingWallObjects = project.wallObjects.filter(
@@ -61,7 +62,7 @@ export function deleteRoomFromProject(
   );
   const nextProject: Project = {
     ...project,
-    floor: { rooms: nextRooms },
+    floor: floorPlanFromLegacyRooms(nextRooms),
     // Clear any surviving partner's connectsToObjectId that pointed at a
     // removed opening, so no dangling pairing ref persists.
     wallObjects: clearOpeningPartners(survivingWallObjects, removedObjectIds),

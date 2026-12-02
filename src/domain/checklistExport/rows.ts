@@ -22,6 +22,7 @@ import type {
   ChecklistExportRow,
   ChecklistExportTable
 } from "./types";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Metadata keys the importer writes for its own bookkeeping. They describe how
 // a spreadsheet cell was interpreted, not the work, so re-exporting them would
@@ -67,7 +68,7 @@ type WallLocation = {
 // (getRoomPlaceableWalls is the canonical union). Built once per export.
 function indexPlaceableWalls(project: Project): Map<string, WallLocation> {
   const byWallId = new Map<string, WallLocation>();
-  project.floor.rooms.forEach((placement, roomIndex) => {
+  selectLegacyFloor(project).rooms.forEach((placement, roomIndex) => {
     getRoomPlaceableWalls(placement.room).forEach((wall, wallIndex) => {
       byWallId.set(wall.id, {
         roomIndex,
@@ -86,7 +87,7 @@ export function buildChecklistExportRows(
 ): ChecklistExportRow[] {
   const artworksById = new Map(libraryArtworks.map((artwork) => [artwork.id, artwork]));
   const wallLocations = indexPlaceableWalls(project);
-  const roomPolygons = project.floor.rooms.map(roomFloorPolygon);
+  const roomPolygons = selectLegacyFloor(project).rooms.map(roomFloorPolygon);
 
   const placements = new Map<string, ChecklistExportPlacement>();
 
@@ -115,7 +116,7 @@ export function buildChecklistExportRows(
     placements.set(object.artworkId, {
       kind: "floor",
       roomName:
-        roomIndex >= 0 ? project.floor.rooms[roomIndex].room.name : null,
+        roomIndex >= 0 ? selectLegacyFloor(project).rooms[roomIndex].room.name : null,
       wallName: null,
       roomIndex: roomIndex >= 0 ? roomIndex : project.floor.rooms.length,
       wallIndex: -1,

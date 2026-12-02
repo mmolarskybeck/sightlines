@@ -10,6 +10,7 @@ import {
   type UseDeleteAndEscapeShortcutsParams
 } from "./useDeleteAndEscapeShortcuts";
 import type { DialogName, DialogsHandle } from "./useDialogs";
+import { floorPlanFromLegacyRooms } from "../../domain/floorplan/legacyFloor";
 
 afterEach(cleanup);
 
@@ -23,8 +24,7 @@ function makeProject(): Project {
     unit: "m",
     defaultWallHeightMm: 2500,
     defaultCenterlineHeightMm: 1450,
-    floor: {
-      rooms: [
+    floor: floorPlanFromLegacyRooms([
         createRectangularRoomPlacement({
           roomId: "room-a",
           name: "Room A",
@@ -34,8 +34,7 @@ function makeProject(): Project {
           offsetXMm: 0,
           offsetYMm: 0
         })
-      ]
-    },
+      ]),
     checklistArtworkIds: [],
     wallObjects: [],
     floorObjects: [],

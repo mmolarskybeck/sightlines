@@ -3,6 +3,7 @@ import { parseFaceWallId } from "./freestandingWalls";
 import { floorWallDirection, getFloorWalls, type FloorWall } from "./planObjects";
 import { clamp } from "./scalar";
 import { dot, pointAlong, pointToLineDistance, projectScalar } from "./vector";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Starting tolerances from room-shapes-spec.md §7.2. They are named and
 // exported because both candidate filtering and the inspector copy need to
@@ -34,7 +35,7 @@ type OpeningOnWall = {
 // builder so every loop caller (3D derivation, plan scene, the shared-opening
 // analyzer) constructs it the same way, once per pass.
 export function buildFloorWallsById(project: Project): ReadonlyMap<string, FloorWall> {
-  return new Map(getFloorWalls(project.floor).map((wall) => [wall.id, wall]));
+  return new Map(getFloorWalls(selectLegacyFloor(project)).map((wall) => [wall.id, wall]));
 }
 
 // Pure advisory geometry for one proposed/stored opening pair. The function is

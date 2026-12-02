@@ -2,6 +2,7 @@ import type { Project } from "../project";
 import type { ResizeAnchor } from "./editRoom";
 import type { Vector2 } from "./vector";
 import { getWallGeometry } from "./walls";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 export type { Vector2 } from "./vector";
 
@@ -25,7 +26,7 @@ export function getMovingWallEdgeWorldPointMm(
   wallId: string,
   anchor: ResizeAnchor = "start"
 ): Vector2 {
-  for (const placement of project.floor.rooms) {
+  for (const placement of selectLegacyFloor(project).rooms) {
     const wall = placement.room.walls.find((candidate) => candidate.id === wallId);
     if (!wall) continue;
 

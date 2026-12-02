@@ -7,6 +7,7 @@ import { FIT_VIEWPORT } from "../../../domain/viewport/viewport2d";
 import { useAppStore } from "../../store";
 import { TooltipProvider } from "../ui/tooltip";
 import { ElevationView } from "./ElevationView";
+import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 // Wall names are free text now that the inspector and the rooms panel can edit
 // them, so the elevation's own header has to hold a long one without pushing
@@ -41,7 +42,7 @@ describe("elevation header with a long wall name", () => {
   it("renders the whole name in the chip's truncating slot", () => {
     const project = createSampleProject();
     useAppStore.setState({ project });
-    const wall = getWallsWithGeometry(project.floor.rooms[0]!.room)[0]!;
+    const wall = getWallsWithGeometry(selectLegacyFloor(project).rooms[0]!.room)[0]!;
 
     const { container } = render(
       <TooltipProvider>

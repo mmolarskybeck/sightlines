@@ -23,6 +23,7 @@ import {
   planScenePaintOrder,
   svgPolygonPoints
 } from "./planScene";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 function artworkRecord(overrides: Partial<Artwork> = {}): Artwork {
   return {
@@ -77,9 +78,11 @@ describe("svgPolygonPoints", () => {
 describe("buildPlanScene rooms", () => {
   it("lifts each room's vertex loop and walls into floor space by the placement offset", () => {
     const project = createSampleProject();
-    const placement = project.floor.rooms[0]!;
-    placement.offsetXMm = 1000;
-    placement.offsetYMm = 2000;
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    rooms[0]!.offsetXMm = 1000;
+    rooms[0]!.offsetYMm = 2000;
+    project.floor = floorPlanFromLegacyRooms(rooms);
+    const placement = selectLegacyFloor(project).rooms[0]!;
 
     const scene = buildPlanScene(project);
 
@@ -112,9 +115,11 @@ describe("buildPlanScene open walls", () => {
     // painters (interactive layer, PDF page, export preview) need to know
     // WHERE the opening is, not merely that one exists.
     const project = createSampleProject();
-    project.floor.rooms[0].room.walls = project.floor.rooms[0].room.walls.map((wall) =>
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    rooms[0].room.walls = rooms[0].room.walls.map((wall) =>
       wall.id === "wall-north" ? { ...wall, isOpenSide: true } : wall
     );
+    project.floor = floorPlanFromLegacyRooms(rooms);
 
     const scene = buildPlanScene(project, { artworksById: new Map() });
     const room = scene.rooms[0];
@@ -134,7 +139,8 @@ describe("buildPlanScene open walls", () => {
 describe("buildPlanScene partitions", () => {
   it("lifts each free-standing wall's centerline to a floor-space slab rect at its own thickness", () => {
     const project = createSampleProject();
-    const placement = project.floor.rooms[0]!;
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    const placement = rooms[0]!;
     placement.offsetXMm = 500;
     placement.room.freestandingWalls.push({
       id: "fw-1",
@@ -147,6 +153,7 @@ describe("buildPlanScene partitions", () => {
       heightMm: 3000,
       thicknessMm: 100
     });
+    project.floor = floorPlanFromLegacyRooms(rooms);
 
     const scene = buildPlanScene(project);
 

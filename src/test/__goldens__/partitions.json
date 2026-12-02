@@ -1,0 +1,1238 @@
+{
+  "plan": {
+    "rooms": [
+      {
+        "placement": {
+          "roomId": "A",
+          "offsetXMm": 0,
+          "offsetYMm": 0,
+          "rotationDeg": 0,
+          "room": {
+            "id": "A",
+            "name": "Room A",
+            "heightMm": 3000,
+            "vertices": [
+              {
+                "id": "A-v-nw",
+                "xMm": 0,
+                "yMm": 0
+              },
+              {
+                "id": "A-v-ne",
+                "xMm": 10000,
+                "yMm": 0
+              },
+              {
+                "id": "A-v-se",
+                "xMm": 10000,
+                "yMm": 8000
+              },
+              {
+                "id": "A-v-sw",
+                "xMm": 0,
+                "yMm": 8000
+              }
+            ],
+            "walls": [
+              {
+                "id": "A-wall-north",
+                "roomId": "A",
+                "name": "North wall",
+                "startVertexId": "A-v-nw",
+                "endVertexId": "A-v-ne",
+                "heightMm": 3000
+              },
+              {
+                "id": "A-wall-east",
+                "roomId": "A",
+                "name": "East wall",
+                "startVertexId": "A-v-ne",
+                "endVertexId": "A-v-se",
+                "heightMm": 3000
+              },
+              {
+                "id": "A-wall-south",
+                "roomId": "A",
+                "name": "South wall",
+                "startVertexId": "A-v-se",
+                "endVertexId": "A-v-sw",
+                "heightMm": 3000
+              },
+              {
+                "id": "A-wall-west",
+                "roomId": "A",
+                "name": "West wall",
+                "startVertexId": "A-v-sw",
+                "endVertexId": "A-v-nw",
+                "heightMm": 3000
+              }
+            ],
+            "freestandingWalls": [
+              {
+                "id": "A-p1",
+                "roomId": "A",
+                "name": "Partition 1",
+                "startXMm": 3000,
+                "startYMm": 4000,
+                "endXMm": 7000,
+                "endYMm": 4000,
+                "heightMm": 3000,
+                "thicknessMm": 304.8
+              },
+              {
+                "id": "A-p2",
+                "roomId": "A",
+                "name": "Partition 2",
+                "startXMm": 9700,
+                "startYMm": 2000,
+                "endXMm": 9700,
+                "endYMm": 6000,
+                "heightMm": 3000,
+                "thicknessMm": 304.8
+              }
+            ]
+          }
+        },
+        "roomId": "A",
+        "polygonMm": [
+          {
+            "xMm": 0,
+            "yMm": 0
+          },
+          {
+            "xMm": 10000,
+            "yMm": 0
+          },
+          {
+            "xMm": 10000,
+            "yMm": 8000
+          },
+          {
+            "xMm": 0,
+            "yMm": 8000
+          }
+        ],
+        "walls": [
+          {
+            "wallId": "A-wall-north",
+            "startMm": {
+              "xMm": 0,
+              "yMm": 0
+            },
+            "endMm": {
+              "xMm": 10000,
+              "yMm": 0
+            },
+            "isOpenSide": false
+          },
+          {
+            "wallId": "A-wall-east",
+            "startMm": {
+              "xMm": 10000,
+              "yMm": 0
+            },
+            "endMm": {
+              "xMm": 10000,
+              "yMm": 8000
+            },
+            "isOpenSide": false
+          },
+          {
+            "wallId": "A-wall-south",
+            "startMm": {
+              "xMm": 10000,
+              "yMm": 8000
+            },
+            "endMm": {
+              "xMm": 0,
+              "yMm": 8000
+            },
+            "isOpenSide": false
+          },
+          {
+            "wallId": "A-wall-west",
+            "startMm": {
+              "xMm": 0,
+              "yMm": 8000
+            },
+            "endMm": {
+              "xMm": 0,
+              "yMm": 0
+            },
+            "isOpenSide": false
+          }
+        ]
+      }
+    ],
+    "partitions": [
+      {
+        "partition": {
+          "wallId": "A-p1",
+          "roomId": "A",
+          "startMm": {
+            "xMm": 3000,
+            "yMm": 4000
+          },
+          "endMm": {
+            "xMm": 7000,
+            "yMm": 4000
+          },
+          "thicknessMm": 304.8,
+          "heightMm": 3000,
+          "name": "Partition 1"
+        },
+        "rect": {
+          "centerXMm": 5000,
+          "centerYMm": 4000,
+          "widthMm": 4000,
+          "depthMm": 304.8,
+          "angleDeg": 0
+        }
+      },
+      {
+        "partition": {
+          "wallId": "A-p2",
+          "roomId": "A",
+          "startMm": {
+            "xMm": 9700,
+            "yMm": 2000
+          },
+          "endMm": {
+            "xMm": 9700,
+            "yMm": 6000
+          },
+          "thicknessMm": 304.8,
+          "heightMm": 3000,
+          "name": "Partition 2"
+        },
+        "rect": {
+          "centerXMm": 9700,
+          "centerYMm": 4000,
+          "widthMm": 4000,
+          "depthMm": 304.8,
+          "angleDeg": 90
+        }
+      }
+    ],
+    "openingConnections": [],
+    "wallObjects": [
+      {
+        "object": {
+          "id": "part-art-1",
+          "kind": "artwork",
+          "wallId": "A-p1#a",
+          "artworkId": "part-art-1",
+          "xMm": 1000,
+          "yMm": 1450,
+          "widthMm": 800,
+          "heightMm": 600
+        },
+        "restRect": {
+          "centerXMm": 4000,
+          "centerYMm": 4152.4,
+          "widthMm": 800,
+          "depthMm": 150,
+          "angleDeg": 0
+        },
+        "renderedRect": {
+          "centerXMm": 4000,
+          "centerYMm": 4227.4,
+          "widthMm": 800,
+          "depthMm": 150,
+          "angleDeg": 0
+        }
+      },
+      {
+        "object": {
+          "id": "part-art-2",
+          "kind": "artwork",
+          "wallId": "A-p1#b",
+          "artworkId": "part-art-2",
+          "xMm": 2000,
+          "yMm": 1450,
+          "widthMm": 800,
+          "heightMm": 600
+        },
+        "restRect": {
+          "centerXMm": 5000,
+          "centerYMm": 3847.6,
+          "widthMm": 800,
+          "depthMm": 150,
+          "angleDeg": 180
+        },
+        "renderedRect": {
+          "centerXMm": 5000,
+          "centerYMm": 3772.6,
+          "widthMm": 800,
+          "depthMm": 150,
+          "angleDeg": 180
+        }
+      },
+      {
+        "object": {
+          "id": "part-art-3",
+          "kind": "artwork",
+          "wallId": "A-p2#a",
+          "artworkId": "part-art-3",
+          "xMm": 1500,
+          "yMm": 1450,
+          "widthMm": 800,
+          "heightMm": 600
+        },
+        "restRect": {
+          "centerXMm": 9547.6,
+          "centerYMm": 3500,
+          "widthMm": 800,
+          "depthMm": 150,
+          "angleDeg": 90
+        },
+        "renderedRect": {
+          "centerXMm": 9472.6,
+          "centerYMm": 3500,
+          "widthMm": 800,
+          "depthMm": 150,
+          "angleDeg": 90
+        }
+      }
+    ],
+    "floorObjects": []
+  },
+  "scene3d": {
+    "rooms": [
+      {
+        "roomId": "A",
+        "floorPolygon": [
+          {
+            "xMm": 0,
+            "yMm": 0
+          },
+          {
+            "xMm": 10000,
+            "yMm": 0
+          },
+          {
+            "xMm": 10000,
+            "yMm": 8000
+          },
+          {
+            "xMm": 0,
+            "yMm": 8000
+          }
+        ],
+        "walls": [
+          {
+            "wallId": "A-wall-north",
+            "start": {
+              "xMm": 0,
+              "yMm": 0
+            },
+            "end": {
+              "xMm": 10000,
+              "yMm": 0
+            },
+            "heightMm": 3000,
+            "holes": [],
+            "artworks": [],
+            "blockedZones": [],
+            "wallTexts": [],
+            "cases": [],
+            "shelves": []
+          },
+          {
+            "wallId": "A-wall-east",
+            "start": {
+              "xMm": 10000,
+              "yMm": 0
+            },
+            "end": {
+              "xMm": 10000,
+              "yMm": 8000
+            },
+            "heightMm": 3000,
+            "holes": [],
+            "artworks": [],
+            "blockedZones": [],
+            "wallTexts": [],
+            "cases": [],
+            "shelves": []
+          },
+          {
+            "wallId": "A-wall-south",
+            "start": {
+              "xMm": 10000,
+              "yMm": 8000
+            },
+            "end": {
+              "xMm": 0,
+              "yMm": 8000
+            },
+            "heightMm": 3000,
+            "holes": [],
+            "artworks": [],
+            "blockedZones": [],
+            "wallTexts": [],
+            "cases": [],
+            "shelves": []
+          },
+          {
+            "wallId": "A-wall-west",
+            "start": {
+              "xMm": 0,
+              "yMm": 8000
+            },
+            "end": {
+              "xMm": 0,
+              "yMm": 0
+            },
+            "heightMm": 3000,
+            "holes": [],
+            "artworks": [],
+            "blockedZones": [],
+            "wallTexts": [],
+            "cases": [],
+            "shelves": []
+          }
+        ],
+        "freestandingWalls": [
+          {
+            "freestandingWallId": "A-p1",
+            "faces": [
+              {
+                "wallId": "A-p1#a",
+                "start": {
+                  "xMm": 3000,
+                  "yMm": 4152.4
+                },
+                "end": {
+                  "xMm": 7000,
+                  "yMm": 4152.4
+                },
+                "heightMm": 3000,
+                "holes": [],
+                "artworks": [
+                  {
+                    "objectId": "part-art-1",
+                    "artworkId": "part-art-1",
+                    "status": "known",
+                    "xMm": 1000,
+                    "yMm": 1450,
+                    "widthMm": 800,
+                    "heightMm": 600
+                  }
+                ],
+                "blockedZones": [],
+                "wallTexts": [],
+                "cases": [],
+                "shelves": []
+              },
+              {
+                "wallId": "A-p1#b",
+                "start": {
+                  "xMm": 7000,
+                  "yMm": 3847.6
+                },
+                "end": {
+                  "xMm": 3000,
+                  "yMm": 3847.6
+                },
+                "heightMm": 3000,
+                "holes": [],
+                "artworks": [
+                  {
+                    "objectId": "part-art-2",
+                    "artworkId": "part-art-2",
+                    "status": "known",
+                    "xMm": 2000,
+                    "yMm": 1450,
+                    "widthMm": 800,
+                    "heightMm": 600
+                  }
+                ],
+                "blockedZones": [],
+                "wallTexts": [],
+                "cases": [],
+                "shelves": []
+              }
+            ],
+            "capOutline": {
+              "start": {
+                "xMm": 3000,
+                "yMm": 4000
+              },
+              "end": {
+                "xMm": 7000,
+                "yMm": 4000
+              },
+              "thicknessMm": 304.8,
+              "heightMm": 3000
+            }
+          },
+          {
+            "freestandingWallId": "A-p2",
+            "faces": [
+              {
+                "wallId": "A-p2#a",
+                "start": {
+                  "xMm": 9547.6,
+                  "yMm": 2000
+                },
+                "end": {
+                  "xMm": 9547.6,
+                  "yMm": 6000
+                },
+                "heightMm": 3000,
+                "holes": [],
+                "artworks": [
+                  {
+                    "objectId": "part-art-3",
+                    "artworkId": "part-art-3",
+                    "status": "known",
+                    "xMm": 1500,
+                    "yMm": 1450,
+                    "widthMm": 800,
+                    "heightMm": 600
+                  }
+                ],
+                "blockedZones": [],
+                "wallTexts": [],
+                "cases": [],
+                "shelves": []
+              },
+              {
+                "wallId": "A-p2#b",
+                "start": {
+                  "xMm": 9852.4,
+                  "yMm": 6000
+                },
+                "end": {
+                  "xMm": 9852.4,
+                  "yMm": 2000
+                },
+                "heightMm": 3000,
+                "holes": [],
+                "artworks": [],
+                "blockedZones": [],
+                "wallTexts": [],
+                "cases": [],
+                "shelves": []
+              }
+            ],
+            "capOutline": {
+              "start": {
+                "xMm": 9700,
+                "yMm": 2000
+              },
+              "end": {
+                "xMm": 9700,
+                "yMm": 6000
+              },
+              "thicknessMm": 304.8,
+              "heightMm": 3000
+            }
+          }
+        ],
+        "heightMm": 3000
+      }
+    ],
+    "floorObjects": []
+  },
+  "elevations": {
+    "A-wall-north": {
+      "wallLengthMm": 10000,
+      "wallHeightMm": 3000,
+      "floorLineSvgY": 3000,
+      "centerlineSvgY": 1552.2,
+      "artworks": [],
+      "openings": [],
+      "wallTexts": [],
+      "cases": [],
+      "shelves": [],
+      "floorCaseGhosts": [],
+      "suspendedArtworkGhosts": [],
+      "supportGhosts": [],
+      "monitorGhosts": [],
+      "partitionProfiles": [
+        {
+          "partition": {
+            "wallId": "A-p1",
+            "roomId": "A",
+            "startMm": {
+              "xMm": 3000,
+              "yMm": 4000
+            },
+            "endMm": {
+              "xMm": 7000,
+              "yMm": 4000
+            },
+            "thicknessMm": 304.8,
+            "heightMm": 3000,
+            "name": "Partition 1"
+          },
+          "xMinMm": 3000,
+          "xMaxMm": 7000,
+          "heightMm": 3000,
+          "abutting": false,
+          "gapMm": 3847.6
+        },
+        {
+          "partition": {
+            "wallId": "A-p2",
+            "roomId": "A",
+            "startMm": {
+              "xMm": 9700,
+              "yMm": 2000
+            },
+            "endMm": {
+              "xMm": 9700,
+              "yMm": 6000
+            },
+            "thicknessMm": 304.8,
+            "heightMm": 3000,
+            "name": "Partition 2"
+          },
+          "xMinMm": 9547.6,
+          "xMaxMm": 9852.4,
+          "heightMm": 3000,
+          "abutting": false,
+          "gapMm": 2000
+        }
+      ]
+    },
+    "A-wall-east": {
+      "wallLengthMm": 8000,
+      "wallHeightMm": 3000,
+      "floorLineSvgY": 3000,
+      "centerlineSvgY": 1552.2,
+      "artworks": [],
+      "openings": [],
+      "wallTexts": [],
+      "cases": [],
+      "shelves": [],
+      "floorCaseGhosts": [],
+      "suspendedArtworkGhosts": [],
+      "supportGhosts": [],
+      "monitorGhosts": [],
+      "partitionProfiles": [
+        {
+          "partition": {
+            "wallId": "A-p1",
+            "roomId": "A",
+            "startMm": {
+              "xMm": 3000,
+              "yMm": 4000
+            },
+            "endMm": {
+              "xMm": 7000,
+              "yMm": 4000
+            },
+            "thicknessMm": 304.8,
+            "heightMm": 3000,
+            "name": "Partition 1"
+          },
+          "xMinMm": 3847.6,
+          "xMaxMm": 4152.4,
+          "heightMm": 3000,
+          "abutting": false,
+          "gapMm": 3000
+        },
+        {
+          "partition": {
+            "wallId": "A-p2",
+            "roomId": "A",
+            "startMm": {
+              "xMm": 9700,
+              "yMm": 2000
+            },
+            "endMm": {
+              "xMm": 9700,
+              "yMm": 6000
+            },
+            "thicknessMm": 304.8,
+            "heightMm": 3000,
+            "name": "Partition 2"
+          },
+          "xMinMm": 2000,
+          "xMaxMm": 6000,
+          "heightMm": 3000,
+          "abutting": true,
+          "gapMm": 147.6
+        }
+      ]
+    },
+    "A-wall-south": {
+      "wallLengthMm": 10000,
+      "wallHeightMm": 3000,
+      "floorLineSvgY": 3000,
+      "centerlineSvgY": 1552.2,
+      "artworks": [],
+      "openings": [],
+      "wallTexts": [],
+      "cases": [],
+      "shelves": [],
+      "floorCaseGhosts": [],
+      "suspendedArtworkGhosts": [],
+      "supportGhosts": [],
+      "monitorGhosts": [],
+      "partitionProfiles": [
+        {
+          "partition": {
+            "wallId": "A-p1",
+            "roomId": "A",
+            "startMm": {
+              "xMm": 3000,
+              "yMm": 4000
+            },
+            "endMm": {
+              "xMm": 7000,
+              "yMm": 4000
+            },
+            "thicknessMm": 304.8,
+            "heightMm": 3000,
+            "name": "Partition 1"
+          },
+          "xMinMm": 3000,
+          "xMaxMm": 7000,
+          "heightMm": 3000,
+          "abutting": false,
+          "gapMm": 3847.6
+        },
+        {
+          "partition": {
+            "wallId": "A-p2",
+            "roomId": "A",
+            "startMm": {
+              "xMm": 9700,
+              "yMm": 2000
+            },
+            "endMm": {
+              "xMm": 9700,
+              "yMm": 6000
+            },
+            "thicknessMm": 304.8,
+            "heightMm": 3000,
+            "name": "Partition 2"
+          },
+          "xMinMm": 147.6,
+          "xMaxMm": 452.4,
+          "heightMm": 3000,
+          "abutting": false,
+          "gapMm": 2000
+        }
+      ]
+    },
+    "A-wall-west": {
+      "wallLengthMm": 8000,
+      "wallHeightMm": 3000,
+      "floorLineSvgY": 3000,
+      "centerlineSvgY": 1552.2,
+      "artworks": [],
+      "openings": [],
+      "wallTexts": [],
+      "cases": [],
+      "shelves": [],
+      "floorCaseGhosts": [],
+      "suspendedArtworkGhosts": [],
+      "supportGhosts": [],
+      "monitorGhosts": [],
+      "partitionProfiles": [
+        {
+          "partition": {
+            "wallId": "A-p1",
+            "roomId": "A",
+            "startMm": {
+              "xMm": 3000,
+              "yMm": 4000
+            },
+            "endMm": {
+              "xMm": 7000,
+              "yMm": 4000
+            },
+            "thicknessMm": 304.8,
+            "heightMm": 3000,
+            "name": "Partition 1"
+          },
+          "xMinMm": 3847.6,
+          "xMaxMm": 4152.4,
+          "heightMm": 3000,
+          "abutting": false,
+          "gapMm": 3000
+        },
+        {
+          "partition": {
+            "wallId": "A-p2",
+            "roomId": "A",
+            "startMm": {
+              "xMm": 9700,
+              "yMm": 2000
+            },
+            "endMm": {
+              "xMm": 9700,
+              "yMm": 6000
+            },
+            "thicknessMm": 304.8,
+            "heightMm": 3000,
+            "name": "Partition 2"
+          },
+          "xMinMm": 2000,
+          "xMaxMm": 6000,
+          "heightMm": 3000,
+          "abutting": false,
+          "gapMm": 9547.6
+        }
+      ]
+    },
+    "A-p1#a": {
+      "wallLengthMm": 4000,
+      "wallHeightMm": 3000,
+      "floorLineSvgY": 3000,
+      "centerlineSvgY": 1552.2,
+      "artworks": [
+        {
+          "object": {
+            "id": "part-art-1",
+            "kind": "artwork",
+            "wallId": "A-p1#a",
+            "artworkId": "part-art-1",
+            "xMm": 1000,
+            "yMm": 1450,
+            "widthMm": 800,
+            "heightMm": 600
+          },
+          "artwork": {
+            "id": "part-art-1",
+            "schemaVersion": 1,
+            "title": "part-art-1",
+            "artist": "Corpus",
+            "dimensions": {
+              "widthMm": 800,
+              "heightMm": 600,
+              "status": "known"
+            },
+            "metadata": {}
+          },
+          "centerMm": {
+            "xMm": 1000,
+            "yMm": 1450
+          },
+          "sizeMm": {
+            "widthMm": 800,
+            "heightMm": 600
+          },
+          "outOfBounds": false
+        }
+      ],
+      "openings": [],
+      "wallTexts": [],
+      "cases": [],
+      "shelves": [],
+      "floorCaseGhosts": [],
+      "suspendedArtworkGhosts": [],
+      "supportGhosts": [],
+      "monitorGhosts": [],
+      "partitionProfiles": []
+    },
+    "A-p1#b": {
+      "wallLengthMm": 4000,
+      "wallHeightMm": 3000,
+      "floorLineSvgY": 3000,
+      "centerlineSvgY": 1552.2,
+      "artworks": [
+        {
+          "object": {
+            "id": "part-art-2",
+            "kind": "artwork",
+            "wallId": "A-p1#b",
+            "artworkId": "part-art-2",
+            "xMm": 2000,
+            "yMm": 1450,
+            "widthMm": 800,
+            "heightMm": 600
+          },
+          "artwork": {
+            "id": "part-art-2",
+            "schemaVersion": 1,
+            "title": "part-art-2",
+            "artist": "Corpus",
+            "dimensions": {
+              "widthMm": 800,
+              "heightMm": 600,
+              "status": "known"
+            },
+            "metadata": {}
+          },
+          "centerMm": {
+            "xMm": 2000,
+            "yMm": 1450
+          },
+          "sizeMm": {
+            "widthMm": 800,
+            "heightMm": 600
+          },
+          "outOfBounds": false
+        }
+      ],
+      "openings": [],
+      "wallTexts": [],
+      "cases": [],
+      "shelves": [],
+      "floorCaseGhosts": [],
+      "suspendedArtworkGhosts": [],
+      "supportGhosts": [],
+      "monitorGhosts": [],
+      "partitionProfiles": []
+    },
+    "A-p2#a": {
+      "wallLengthMm": 4000,
+      "wallHeightMm": 3000,
+      "floorLineSvgY": 3000,
+      "centerlineSvgY": 1552.2,
+      "artworks": [
+        {
+          "object": {
+            "id": "part-art-3",
+            "kind": "artwork",
+            "wallId": "A-p2#a",
+            "artworkId": "part-art-3",
+            "xMm": 1500,
+            "yMm": 1450,
+            "widthMm": 800,
+            "heightMm": 600
+          },
+          "artwork": {
+            "id": "part-art-3",
+            "schemaVersion": 1,
+            "title": "part-art-3",
+            "artist": "Corpus",
+            "dimensions": {
+              "widthMm": 800,
+              "heightMm": 600,
+              "status": "known"
+            },
+            "metadata": {}
+          },
+          "centerMm": {
+            "xMm": 1500,
+            "yMm": 1450
+          },
+          "sizeMm": {
+            "widthMm": 800,
+            "heightMm": 600
+          },
+          "outOfBounds": false
+        }
+      ],
+      "openings": [],
+      "wallTexts": [],
+      "cases": [],
+      "shelves": [],
+      "floorCaseGhosts": [],
+      "suspendedArtworkGhosts": [],
+      "supportGhosts": [],
+      "monitorGhosts": [],
+      "partitionProfiles": [
+        {
+          "partition": {
+            "wallId": "A-p1",
+            "roomId": "A",
+            "startMm": {
+              "xMm": 3000,
+              "yMm": 4000
+            },
+            "endMm": {
+              "xMm": 7000,
+              "yMm": 4000
+            },
+            "thicknessMm": 304.8,
+            "heightMm": 3000,
+            "name": "Partition 1"
+          },
+          "xMinMm": 1847.6,
+          "xMaxMm": 2152.4,
+          "heightMm": 3000,
+          "abutting": false,
+          "gapMm": 2547.6
+        }
+      ]
+    },
+    "A-p2#b": {
+      "wallLengthMm": 4000,
+      "wallHeightMm": 3000,
+      "floorLineSvgY": 3000,
+      "centerlineSvgY": 1552.2,
+      "artworks": [],
+      "openings": [],
+      "wallTexts": [],
+      "cases": [],
+      "shelves": [],
+      "floorCaseGhosts": [],
+      "suspendedArtworkGhosts": [],
+      "supportGhosts": [],
+      "monitorGhosts": [],
+      "partitionProfiles": []
+    }
+  },
+  "placeableWalls": [
+    {
+      "id": "A-wall-north",
+      "roomId": "A",
+      "name": "North wall",
+      "start": {
+        "id": "A-v-nw",
+        "xMm": 0,
+        "yMm": 0
+      },
+      "end": {
+        "id": "A-v-ne",
+        "xMm": 10000,
+        "yMm": 0
+      },
+      "lengthMm": 10000,
+      "heightMm": 3000,
+      "isOpenSide": false
+    },
+    {
+      "id": "A-wall-east",
+      "roomId": "A",
+      "name": "East wall",
+      "start": {
+        "id": "A-v-ne",
+        "xMm": 10000,
+        "yMm": 0
+      },
+      "end": {
+        "id": "A-v-se",
+        "xMm": 10000,
+        "yMm": 8000
+      },
+      "lengthMm": 8000,
+      "heightMm": 3000,
+      "isOpenSide": false
+    },
+    {
+      "id": "A-wall-south",
+      "roomId": "A",
+      "name": "South wall",
+      "start": {
+        "id": "A-v-se",
+        "xMm": 10000,
+        "yMm": 8000
+      },
+      "end": {
+        "id": "A-v-sw",
+        "xMm": 0,
+        "yMm": 8000
+      },
+      "lengthMm": 10000,
+      "heightMm": 3000,
+      "isOpenSide": false
+    },
+    {
+      "id": "A-wall-west",
+      "roomId": "A",
+      "name": "West wall",
+      "start": {
+        "id": "A-v-sw",
+        "xMm": 0,
+        "yMm": 8000
+      },
+      "end": {
+        "id": "A-v-nw",
+        "xMm": 0,
+        "yMm": 0
+      },
+      "lengthMm": 8000,
+      "heightMm": 3000,
+      "isOpenSide": false
+    },
+    {
+      "id": "A-p1#a",
+      "roomId": "A",
+      "name": "Partition 1 · Side A",
+      "start": {
+        "id": "A-p1#a:start",
+        "xMm": 3000,
+        "yMm": 4152.4
+      },
+      "end": {
+        "id": "A-p1#a:end",
+        "xMm": 7000,
+        "yMm": 4152.4
+      },
+      "lengthMm": 4000,
+      "heightMm": 3000,
+      "isOpenSide": false
+    },
+    {
+      "id": "A-p1#b",
+      "roomId": "A",
+      "name": "Partition 1 · Side B",
+      "start": {
+        "id": "A-p1#b:start",
+        "xMm": 7000,
+        "yMm": 3847.6
+      },
+      "end": {
+        "id": "A-p1#b:end",
+        "xMm": 3000,
+        "yMm": 3847.6
+      },
+      "lengthMm": 4000,
+      "heightMm": 3000,
+      "isOpenSide": false
+    },
+    {
+      "id": "A-p2#a",
+      "roomId": "A",
+      "name": "Partition 2 · Side A",
+      "start": {
+        "id": "A-p2#a:start",
+        "xMm": 9547.6,
+        "yMm": 2000
+      },
+      "end": {
+        "id": "A-p2#a:end",
+        "xMm": 9547.6,
+        "yMm": 6000
+      },
+      "lengthMm": 4000,
+      "heightMm": 3000,
+      "isOpenSide": false
+    },
+    {
+      "id": "A-p2#b",
+      "roomId": "A",
+      "name": "Partition 2 · Side B",
+      "start": {
+        "id": "A-p2#b:start",
+        "xMm": 9852.4,
+        "yMm": 6000
+      },
+      "end": {
+        "id": "A-p2#b:end",
+        "xMm": 9852.4,
+        "yMm": 2000
+      },
+      "lengthMm": 4000,
+      "heightMm": 3000,
+      "isOpenSide": false
+    }
+  ],
+  "checklistRows": [
+    {
+      "artworkId": "part-art-1",
+      "artwork": {
+        "id": "part-art-1",
+        "schemaVersion": 1,
+        "title": "part-art-1",
+        "artist": "Corpus",
+        "dimensions": {
+          "widthMm": 800,
+          "heightMm": 600,
+          "status": "known"
+        },
+        "metadata": {}
+      },
+      "projectIndex": 0,
+      "placement": {
+        "kind": "wall",
+        "roomName": "Room A",
+        "wallName": "Partition 1 · Side A",
+        "roomIndex": 0,
+        "wallIndex": 4,
+        "alongMm": 1000
+      }
+    },
+    {
+      "artworkId": "part-art-2",
+      "artwork": {
+        "id": "part-art-2",
+        "schemaVersion": 1,
+        "title": "part-art-2",
+        "artist": "Corpus",
+        "dimensions": {
+          "widthMm": 800,
+          "heightMm": 600,
+          "status": "known"
+        },
+        "metadata": {}
+      },
+      "projectIndex": 1,
+      "placement": {
+        "kind": "wall",
+        "roomName": "Room A",
+        "wallName": "Partition 1 · Side B",
+        "roomIndex": 0,
+        "wallIndex": 5,
+        "alongMm": 2000
+      }
+    },
+    {
+      "artworkId": "part-art-3",
+      "artwork": {
+        "id": "part-art-3",
+        "schemaVersion": 1,
+        "title": "part-art-3",
+        "artist": "Corpus",
+        "dimensions": {
+          "widthMm": 800,
+          "heightMm": 600,
+          "status": "known"
+        },
+        "metadata": {}
+      },
+      "projectIndex": 2,
+      "placement": {
+        "kind": "wall",
+        "roomName": "Room A",
+        "wallName": "Partition 2 · Side A",
+        "roomIndex": 0,
+        "wallIndex": 6,
+        "alongMm": 1500
+      }
+    }
+  ],
+  "tapeMeasure": [
+    {
+      "objectId": "part-art-1",
+      "kind": "artwork",
+      "roomName": "Room A",
+      "surfaceName": "Partition 1 · Side A",
+      "surfaceLengthMm": 4000,
+      "surfaceHeightMm": 3000,
+      "leftEdgeFromUsableStartMm": 600,
+      "bottomMm": 1150,
+      "centerFloorMm": {
+        "xMm": 4000,
+        "yMm": 4152.4
+      }
+    },
+    {
+      "objectId": "part-art-2",
+      "kind": "artwork",
+      "roomName": "Room A",
+      "surfaceName": "Partition 1 · Side B",
+      "surfaceLengthMm": 4000,
+      "surfaceHeightMm": 3000,
+      "leftEdgeFromUsableStartMm": 1600,
+      "bottomMm": 1150,
+      "centerFloorMm": {
+        "xMm": 5000,
+        "yMm": 3847.6
+      }
+    },
+    {
+      "objectId": "part-art-3",
+      "kind": "artwork",
+      "roomName": "Room A",
+      "surfaceName": "Partition 2 · Side A",
+      "surfaceLengthMm": 4000,
+      "surfaceHeightMm": 3000,
+      "leftEdgeFromUsableStartMm": 1100,
+      "bottomMm": 1150,
+      "centerFloorMm": {
+        "xMm": 9547.6,
+        "yMm": 3500
+      }
+    }
+  ]
+}

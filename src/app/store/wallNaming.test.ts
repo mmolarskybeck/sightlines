@@ -4,6 +4,7 @@ import { faceWallId } from "../../domain/geometry/freestandingWalls";
 import type { Project } from "../../domain/project";
 import { createTestAppStore } from "../../test/testAppStore";
 import { createAppStore } from "../store";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 // A single rectangle room, born with the compass names — the shape both
 // actions are about.
@@ -22,8 +23,7 @@ describe("renameWall / setRoomNorthWall", () => {
       ...base,
       wallObjects: [],
       floorObjects: [],
-      floor: {
-        rooms: [
+      floor: floorPlanFromLegacyRooms([
           createRectangularRoomPlacement({
             roomId: ROOM_ID,
             name: "Room A",
@@ -33,14 +33,13 @@ describe("renameWall / setRoomNorthWall", () => {
             offsetXMm: 0,
             offsetYMm: 0
           })
-        ]
-      }
+        ])
     };
     store.setState({ project: next });
   });
 
   const wallNames = () =>
-    store.getState().project!.floor.rooms[0]!.room.walls.map((wall) => wall.name);
+    selectLegacyFloor(store.getState().project!).rooms[0]!.room.walls.map((wall) => wall.name);
 
   it("trims the new name and commits one undo entry", async () => {
     const undoBefore = store.getState().undoStack.length;
@@ -113,20 +112,18 @@ describe("renameWall / setRoomNorthWall", () => {
 
   it("leaves a room that is not a quadrilateral alone", async () => {
     const base = store.getState().project!;
-    const placement = base.floor.rooms[0]!;
+    const placement = selectLegacyFloor(base).rooms[0]!;
     // Drop one wall so the room stops being a quadrilateral, without touching
     // any other invariant this test reads.
     store.setState({
       project: {
         ...base,
-        floor: {
-          rooms: [
+        floor: floorPlanFromLegacyRooms([
             {
               ...placement,
               room: { ...placement.room, walls: placement.room.walls.slice(0, 3) }
             }
-          ]
-        }
+          ])
       }
     });
     const undoBefore = store.getState().undoStack.length;

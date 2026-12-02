@@ -9,6 +9,7 @@ import {
   formatChecklistDimensions,
   formatChecklistFraming
 } from "./rows";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 function artwork(id: string, overrides: Partial<Artwork> = {}): Artwork {
   return {
@@ -27,7 +28,7 @@ function metricProject(base: Project): Project {
 
 function projectWithPlacements(): Project {
   const base = createSampleProject();
-  const room = base.floor.rooms[0].room;
+  const room = selectLegacyFloor(base).rooms[0].room;
   return {
     ...base,
     checklistArtworkIds: ["art-wall", "art-floor", "art-unplaced", "art-missing"],
@@ -85,7 +86,7 @@ describe("buildChecklistExportRows", () => {
     expect(wallRow.placement).toMatchObject({
       kind: "wall",
       roomName: "Main Gallery",
-      wallName: project.floor.rooms[0].room.walls[1].name,
+      wallName: selectLegacyFloor(project).rooms[0].room.walls[1].name,
       roomIndex: 0,
       wallIndex: 1,
       alongMm: 1200
@@ -123,7 +124,7 @@ describe("buildChecklistExportRows", () => {
 
     expect(wallRow.placement?.kind).toBe("wall");
     expect(wallRow.placement?.wallName).toBeNull();
-    expect(wallRow.placement?.roomIndex).toBe(project.floor.rooms.length);
+    expect(wallRow.placement?.roomIndex).toBe(selectLegacyFloor(project).rooms.length);
   });
 });
 

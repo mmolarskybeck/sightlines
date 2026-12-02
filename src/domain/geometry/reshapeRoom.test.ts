@@ -13,6 +13,7 @@ import {
   moveRoomWall,
   splitWall
 } from "./reshapeRoom";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Clockwise L-shape; construction normalizes it to CCW room-local geometry.
 const L_SHAPE = [
@@ -32,7 +33,7 @@ function polygonRoomProject(): Project {
     heightMm: feetToMm(12),
     pointsFloorMm: L_SHAPE
   });
-  return { ...base, floor: { rooms: [placement] } };
+  return { ...base, floor: floorPlanFromLegacyRooms([placement]) };
 }
 
 describe("moveRoomVertex", () => {
@@ -47,14 +48,14 @@ describe("moveRoomVertex", () => {
     expect(result.changedWallIds.sort()).toEqual(["wall-east", "wall-north"].sort());
     expect(result.anchorVertexId).toBe("v-ne");
     // A skewed quad must stop qualifying as a rectangle.
-    const walls = getWallsWithGeometry(result.project.floor.rooms[0].room);
+    const walls = getWallsWithGeometry(selectLegacyFloor(result.project).rooms[0].room);
     expect(walls.find((wall) => wall.id === "wall-north")?.lengthMm).toBeCloseTo(
       Math.hypot(feetToMm(10), feetToMm(4))
     );
     expect(() => parseProject(result.project)).not.toThrow();
 
     expect(
-      project.floor.rooms[0].room.vertices.find((vertex) => vertex.id === "v-ne")
+      selectLegacyFloor(project).rooms[0].room.vertices.find((vertex) => vertex.id === "v-ne")
     ).toMatchObject({ xMm: feetToMm(28), yMm: 0 });
   });
 
@@ -99,7 +100,7 @@ describe("moveRoomVertex", () => {
 
   it("rejects a move landing within 10mm of a neighbouring vertex", () => {
     const project = createSampleProject();
-    const neighbor = project.floor.rooms[0].room.vertices.find((v) => v.id === "v-nw")!;
+    const neighbor = selectLegacyFloor(project).rooms[0].room.vertices.find((v) => v.id === "v-nw")!;
 
     expect(() =>
       moveRoomVertex(project, "room-main", "v-ne", { xMm: neighbor.xMm + 5, yMm: neighbor.yMm })
@@ -135,7 +136,7 @@ describe("reference measurements through wall splits", () => {
 
 describe("canMoveRoomVertex", () => {
   it("mirrors moveRoomVertex's accept/reject decision", () => {
-    const room = createSampleProject().floor.rooms[0].room;
+    const room = selectLegacyFloor(createSampleProject()).rooms[0].room;
     expect(canMoveRoomVertex(room, "v-ne", { xMm: feetToMm(10), yMm: feetToMm(4) })).toBe(true);
     expect(canMoveRoomVertex(room, "v-ne", { xMm: feetToMm(10), yMm: feetToMm(28) })).toBe(false);
   });
@@ -162,7 +163,7 @@ function trapezoidRoomProject(): Project {
       { xMm: 500, yMm: 2500 }
     ]
   });
-  return { ...base, floor: { rooms: [placement] } };
+  return { ...base, floor: floorPlanFromLegacyRooms([placement]) };
 }
 
 // Hand-built because the constructor removes this straight-through vertex.
@@ -191,13 +192,13 @@ function collinearNeighbourProject(): Project {
     rotationDeg: 0,
     room: { id: roomId, name: "Collinear room", heightMm, freestandingWalls: [], vertices, walls }
   };
-  return { ...base, floor: { rooms: [placement] } };
+  return { ...base, floor: floorPlanFromLegacyRooms([placement]) };
 }
 
 describe("moveRoomWall", () => {
   it("slides an orthogonal wall along its perpendicular — only its two neighbours change length, everything else is untouched", () => {
     const project = createSampleProject();
-    const before = project.floor.rooms[0].room;
+    const before = selectLegacyFloor(project).rooms[0].room;
     const originalSw = before.vertices.find((vertex) => vertex.id === "v-sw")!;
     const originalSe = before.vertices.find((vertex) => vertex.id === "v-se")!;
 
@@ -206,7 +207,7 @@ describe("moveRoomWall", () => {
     expect(result.changedWallIds.sort()).toEqual(["wall-east", "wall-north", "wall-west"].sort());
     expect(result.anchorVertexId).toBe("v-nw");
 
-    const room = result.project.floor.rooms[0].room;
+    const room = selectLegacyFloor(result.project).rooms[0].room;
     const walls = getWallsWithGeometry(room);
     expect(walls.find((wall) => wall.id === "wall-north")!.lengthMm).toBeCloseTo(feetToMm(28));
     expect(walls.find((wall) => wall.id === "wall-west")!.lengthMm).toBeCloseTo(feetToMm(18) - 1000);
@@ -224,7 +225,7 @@ describe("moveRoomWall", () => {
 
   it("keeps a slanted neighbour on its original line (direction unchanged, length changes) and changes the dragged wall's own length too", () => {
     const project = trapezoidRoomProject();
-    const walls = getWallsWithGeometry(project.floor.rooms[0].room);
+    const walls = getWallsWithGeometry(selectLegacyFloor(project).rooms[0].room);
     const dragged = walls.find((wall) => Math.abs(wall.lengthMm - 4000) < 1)!;
     const idx = walls.findIndex((wall) => wall.id === dragged.id);
     const n = walls.length;
@@ -235,7 +236,7 @@ describe("moveRoomWall", () => {
 
     const result = moveRoomWall(project, "room-trap", dragged.id, 300);
 
-    const afterWalls = getWallsWithGeometry(result.project.floor.rooms[0].room);
+    const afterWalls = getWallsWithGeometry(selectLegacyFloor(result.project).rooms[0].room);
     const previousAfter = afterWalls.find((wall) => wall.id === previous.id)!;
     const nextAfter = afterWalls.find((wall) => wall.id === next.id)!;
     const draggedAfter = afterWalls.find((wall) => wall.id === dragged.id)!;
@@ -261,7 +262,7 @@ describe("moveRoomWall", () => {
 
   it("rejects an offset that makes the re-intersected loop self-crossing", () => {
     const project = polygonRoomProject();
-    const room = project.floor.rooms[0].room;
+    const room = selectLegacyFloor(project).rooms[0].room;
     const wallId = room.walls[1].id; // v1->v2, the L's inner horizontal leg
 
     expect(() => moveRoomWall(project, "room-l", wallId, 2000)).toThrow();
@@ -302,13 +303,12 @@ describe("moveRoomWall", () => {
 describe("splitWall", () => {
   it("gives both halves of an open wall the open flag", () => {
     const base = createSampleProject();
-    const room = base.floor.rooms[0].room;
+    const room = selectLegacyFloor(base).rooms[0].room;
     const project: Project = {
       ...base,
-      floor: {
-        rooms: [
+      floor: floorPlanFromLegacyRooms([
           {
-            ...base.floor.rooms[0],
+            ...selectLegacyFloor(base).rooms[0],
             room: {
               ...room,
               walls: room.walls.map((wall) =>
@@ -316,26 +316,25 @@ describe("splitWall", () => {
               )
             }
           }
-        ]
-      }
+        ])
     };
 
     const result = splitWall(project, "wall-north", 3000);
 
-    const nextRoom = result.project.floor.rooms[0].room;
+    const nextRoom = selectLegacyFloor(result.project).rooms[0].room;
     expect(nextRoom.walls.find((wall) => wall.id === "wall-north")!.isOpenSide).toBe(true);
     expect(nextRoom.walls.find((wall) => wall.id === result.newWallId)!.isOpenSide).toBe(true);
   });
 
   it("keeps the original wall's id/context on the first segment and gives the second a fresh id", () => {
     const project = createSampleProject();
-    const wallLengthMm = getWallsWithGeometry(project.floor.rooms[0].room).find(
+    const wallLengthMm = getWallsWithGeometry(selectLegacyFloor(project).rooms[0].room).find(
       (wall) => wall.id === "wall-north"
     )!.lengthMm;
 
     const result = splitWall(project, "wall-north", 3000);
 
-    const room = result.project.floor.rooms[0].room;
+    const room = selectLegacyFloor(result.project).rooms[0].room;
     const first = room.walls.find((wall) => wall.id === "wall-north")!;
     const second = room.walls.find((wall) => wall.id === result.newWallId)!;
     expect(first.startVertexId).toBe("v-nw");
@@ -393,7 +392,7 @@ describe("splitWall", () => {
     const project = createSampleProject();
     expect(() => splitWall(project, "wall-north", 5)).toThrow();
 
-    const lengthMm = getWallsWithGeometry(project.floor.rooms[0].room).find(
+    const lengthMm = getWallsWithGeometry(selectLegacyFloor(project).rooms[0].room).find(
       (wall) => wall.id === "wall-north"
     )!.lengthMm;
     expect(() => splitWall(project, "wall-north", lengthMm - 5)).toThrow();
@@ -401,12 +400,12 @@ describe("splitWall", () => {
 
   it("splits a wall on a polygon room and the result round-trips parseProject", () => {
     const project = polygonRoomProject();
-    const wallId = project.floor.rooms[0].room.walls[4].id;
+    const wallId = selectLegacyFloor(project).rooms[0].room.walls[4].id;
 
     const result = splitWall(project, wallId, 1500);
 
-    expect(result.project.floor.rooms[0].room.vertices).toHaveLength(7);
-    expect(result.project.floor.rooms[0].room.walls).toHaveLength(7);
+    expect(selectLegacyFloor(result.project).rooms[0].room.vertices).toHaveLength(7);
+    expect(selectLegacyFloor(result.project).rooms[0].room.walls).toHaveLength(7);
     expect(() => parseProject(result.project)).not.toThrow();
   });
 
@@ -419,14 +418,14 @@ describe("splitWall", () => {
 describe("deleteRoomVertex", () => {
   it("merges the two adjoining walls, keeping the entering wall's id", () => {
     const project = polygonRoomProject();
-    const room = project.floor.rooms[0].room;
+    const room = selectLegacyFloor(project).rooms[0].room;
     const vertexId = room.vertices[1].id;
     const enteringWallId = room.walls[0].id;
     const exitingWallId = room.walls[1].id;
 
     const result = deleteRoomVertex(project, "room-l", vertexId);
 
-    const nextRoom = result.project.floor.rooms[0].room;
+    const nextRoom = selectLegacyFloor(result.project).rooms[0].room;
     expect(nextRoom.vertices).toHaveLength(5);
     expect(nextRoom.vertices.some((vertex) => vertex.id === vertexId)).toBe(false);
     expect(nextRoom.walls.some((wall) => wall.id === exitingWallId)).toBe(false);
@@ -441,17 +440,16 @@ describe("deleteRoomVertex", () => {
     // inheriting only the entering wall's openness would land live objects on
     // a surface that doesn't exist.
     const project = polygonRoomProject();
-    const room = project.floor.rooms[0].room;
+    const room = selectLegacyFloor(project).rooms[0].room;
     const vertexId = room.vertices[1].id;
     const enteringWallId = room.walls[0].id;
     const exitingWallId = room.walls[1].id;
 
     const withOpenEntering: Project = {
       ...project,
-      floor: {
-        rooms: [
+      floor: floorPlanFromLegacyRooms([
           {
-            ...project.floor.rooms[0],
+            ...selectLegacyFloor(project).rooms[0],
             room: {
               ...room,
               walls: room.walls.map((wall) =>
@@ -459,8 +457,7 @@ describe("deleteRoomVertex", () => {
               )
             }
           }
-        ]
-      },
+        ]),
       wallObjects: [
         {
           id: "on-exiting",
@@ -477,7 +474,7 @@ describe("deleteRoomVertex", () => {
 
     const result = deleteRoomVertex(withOpenEntering, "room-l", vertexId);
 
-    const merged = result.project.floor.rooms[0].room.walls.find(
+    const merged = selectLegacyFloor(result.project).rooms[0].room.walls.find(
       (wall) => wall.id === enteringWallId
     )!;
     expect(merged.isOpenSide).toBeUndefined();
@@ -489,17 +486,16 @@ describe("deleteRoomVertex", () => {
 
   it("keeps the merged wall open when both sides were open", () => {
     const project = polygonRoomProject();
-    const room = project.floor.rooms[0].room;
+    const room = selectLegacyFloor(project).rooms[0].room;
     const vertexId = room.vertices[1].id;
     const enteringWallId = room.walls[0].id;
     const exitingWallId = room.walls[1].id;
 
     const bothOpen: Project = {
       ...project,
-      floor: {
-        rooms: [
+      floor: floorPlanFromLegacyRooms([
           {
-            ...project.floor.rooms[0],
+            ...selectLegacyFloor(project).rooms[0],
             room: {
               ...room,
               walls: room.walls.map((wall) =>
@@ -509,13 +505,12 @@ describe("deleteRoomVertex", () => {
               )
             }
           }
-        ]
-      }
+        ])
     };
 
     const result = deleteRoomVertex(bothOpen, "room-l", vertexId);
 
-    const merged = result.project.floor.rooms[0].room.walls.find(
+    const merged = selectLegacyFloor(result.project).rooms[0].room.walls.find(
       (wall) => wall.id === enteringWallId
     )!;
     expect(merged.isOpenSide).toBe(true);
@@ -523,7 +518,7 @@ describe("deleteRoomVertex", () => {
 
   it("reprojects objects from both merged walls by floor-space center", () => {
     const project = polygonRoomProject();
-    const room = project.floor.rooms[0].room;
+    const room = selectLegacyFloor(project).rooms[0].room;
     const vertexId = room.vertices[1].id;
     const enteringWallId = room.walls[0].id; // length 1000mm, ends at the shared vertex
     const exitingWallId = room.walls[1].id; // length 2000mm, starts at the shared vertex
@@ -571,12 +566,14 @@ describe("deleteRoomVertex", () => {
 
   it("rejects deleting a vertex that would leave fewer than three corners", () => {
     const project = createSampleProject();
-    const room = project.floor.rooms[0].room;
-    project.floor.rooms[0].room = {
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    const room = rooms[0].room;
+    rooms[0].room = {
       ...room,
       vertices: room.vertices.filter((vertex) => vertex.id !== "v-sw"),
       walls: [room.walls[0], room.walls[1], { ...room.walls[2], endVertexId: "v-nw" }]
     };
+    project.floor = floorPlanFromLegacyRooms(rooms);
 
     expect(() => deleteRoomVertex(project, "room-main", "v-ne")).toThrow();
   });
@@ -597,8 +594,8 @@ describe("deleteRoomVertex", () => {
         { xMm: 9000, yMm: 7000 }
       ]
     });
-    const project: Project = { ...base, floor: { rooms: [placement] } };
-    const room = project.floor.rooms[0].room;
+    const project: Project = { ...base, floor: floorPlanFromLegacyRooms([placement]) };
+    const room = selectLegacyFloor(project).rooms[0].room;
     const reflexVertex = room.vertices[4];
 
     expect(() => deleteRoomVertex(project, "room-z", reflexVertex.id)).toThrow();

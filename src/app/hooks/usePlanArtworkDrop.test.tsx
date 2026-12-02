@@ -16,6 +16,7 @@ import type { Artwork, Project, ShelfWallObject } from "../../domain/project";
 import { createSampleProject } from "../../domain/sample/sampleProject";
 import { ARTWORK_DRAG_MIME } from "../components/library/artworkDragSession";
 import { usePlanArtworkDrop } from "./usePlanArtworkDrop";
+import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 // Depth-bearing, no explicit placementForm → effectivePlacementForm derives
 // "floor" from the depth alone. This is the record the old floor-only policy
@@ -40,7 +41,7 @@ const FLAT_WALL_WORK: Artwork = {
 };
 
 const project = createSampleProject();
-const walls = getFloorWalls(project.floor);
+const walls = getFloorWalls(selectLegacyFloor(project));
 // The sample room's north wall runs along y = 0 from x = 0.
 const NORTH_WALL = walls.find((wall) => wall.id === "wall-north")!;
 // Just off the north wall (inside the capture radius below) and, for the floor

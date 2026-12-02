@@ -97,6 +97,7 @@ import {
   type DropGhostState,
   type MoveDragState
 } from "./useElevationMoveDrag";
+import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 // Re-exported for backward compatibility — this used to be defined here,
 // and nothing outside this file depends on the distinction between "defined
@@ -293,7 +294,7 @@ export function ElevationView({
   // the room this wall bounds project onto the wall face as alignment outlines.
   // Read from the store for the same reason as wallObjects (the store owns them).
   const floorObjects = useAppStore((state) => state.project?.floorObjects ?? EMPTY_FLOOR_OBJECTS);
-  const floorRooms = useAppStore((state) => state.project?.floor.rooms ?? null);
+  const floorRooms = useAppStore((state) => state.project ? selectLegacyFloor(state.project).rooms : null);
   const selection = useAppStore((state) => state.selection);
   const referenceMeasurements = useAppStore(
     (state) => state.project?.referenceMeasurements ?? EMPTY_REFERENCE_MEASUREMENTS

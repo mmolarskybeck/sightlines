@@ -5,6 +5,7 @@ import { createRectangularRoomPlacement } from "../../../domain/geometry/createR
 import { buildPlanScene } from "../../../domain/scene2d/planScene";
 import { CURRENT_SCHEMA_VERSION, type Project } from "../../../domain/project";
 import { PlanStructureLayer } from "./PlanStructureLayer";
+import { floorPlanFromLegacyRooms } from "../../../domain/floorplan/legacyFloor";
 
 afterEach(cleanup);
 
@@ -55,8 +56,7 @@ function twoRoomScene(withPartition = false) {
     floorObjects: [],
     createdAt: "2026-08-09T00:00:00.000Z",
     updatedAt: "2026-08-09T00:00:00.000Z",
-    floor: {
-      rooms: [
+    floor: floorPlanFromLegacyRooms([
         mainRoom(withPartition),
         createRectangularRoomPlacement({
           roomId: "alcove",
@@ -67,8 +67,7 @@ function twoRoomScene(withPartition = false) {
           offsetXMm: -2000,
           offsetYMm: 0
         })
-      ]
-    }
+      ])
   };
   return buildPlanScene(project, { artworksById: new Map() });
 }

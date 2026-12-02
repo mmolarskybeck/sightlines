@@ -11,6 +11,7 @@ import {
   sanitizeDocumentExportPreferences,
   selectionState
 } from "./documentSettings";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 const VALID_VIEW: SavedView = {
   id: "view-1",
@@ -27,9 +28,11 @@ const VALID_VIEW: SavedView = {
 describe("open walls in the export tree", () => {
   function withOpenNorthWall() {
     const project = createSampleProject();
-    project.floor.rooms[0].room.walls = project.floor.rooms[0].room.walls.map((wall) =>
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    rooms[0].room.walls = rooms[0].room.walls.map((wall) =>
       wall.id === "wall-north" ? { ...wall, isOpenSide: true } : wall
     );
+    project.floor = floorPlanFromLegacyRooms(rooms);
     return project;
   }
 
@@ -120,7 +123,8 @@ describe("document export settings", () => {
 
   it("lists partition faces and defaults only faces holding work to included", () => {
     const project = createSampleProject();
-    project.floor.rooms[0].room.freestandingWalls.push({
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    rooms[0].room.freestandingWalls.push({
       id: "partition-1",
       roomId: "room-main",
       name: "Partition 1",
@@ -131,6 +135,7 @@ describe("document export settings", () => {
       heightMm: 3000,
       thicknessMm: 100
     });
+    project.floor = floorPlanFromLegacyRooms(rooms);
     const faceA = faceWallId("partition-1", "a");
     const faceB = faceWallId("partition-1", "b");
     project.wallObjects.push({
@@ -164,7 +169,8 @@ describe("document export settings", () => {
       paperSize: "a3"
     });
 
-    project.floor.rooms[0].room.freestandingWalls.push({
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    rooms[0].room.freestandingWalls.push({
       id: "partition-new",
       roomId: "room-main",
       name: "New partition",
@@ -175,6 +181,7 @@ describe("document export settings", () => {
       heightMm: 3000,
       thicknessMm: 100
     });
+    project.floor = floorPlanFromLegacyRooms(rooms);
     const newFace = faceWallId("partition-new", "a");
     project.wallObjects.push({
       id: "work-new",
@@ -379,7 +386,7 @@ describe("document export settings", () => {
     it("clearing every child (as the UI does when a section checkbox is unchecked) reads the section as off", () => {
       const project = createSampleProject();
       const allWallIds = getRoomPlaceableWalls(
-        project.floor.rooms[0].room
+        selectLegacyFloor(project).rooms[0].room
       ).map((wall) => wall.id);
 
       const { settings } = reconcileDocumentExportPreferences(project, {

@@ -10,6 +10,7 @@ import { Blob as NodeBlob } from "node:buffer";
 import { CURRENT_ARTWORK_SCHEMA_VERSION, CURRENT_ASSET_SCHEMA_VERSION } from "../project";
 import type { Artwork, Asset, Project } from "../project";
 import { createSampleProject } from "../sample/sampleProject";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 export function makeArtwork(id: string, overrides: Partial<Artwork> = {}): Artwork {
   return {
@@ -92,7 +93,7 @@ function bytesFor(label: string): Uint8Array {
 // - art-unreferenced: in the library only, not on this checklist (must be excluded)
 export function makeFixture(): PackageFixture {
   const base = createSampleProject();
-  const wallId = base.floor.rooms[0].room.walls[0].id;
+  const wallId = selectLegacyFloor(base).rooms[0].room.walls[0].id;
 
   const project: Project = {
     ...base,

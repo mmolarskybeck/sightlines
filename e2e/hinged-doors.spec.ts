@@ -391,7 +391,8 @@ test.describe("hinged doors", () => {
     // would have moved (or been selected) or nothing would have happened —
     // never the wall.
     const before = await readStoredProject(page, project.id);
-    const verticesBefore = before.floor.rooms[0]!.room.vertices;
+    // Stored as schema v9: one floor-space vertex list.
+    const verticesBefore = (before.floor as unknown as { vertices: unknown[] }).vertices;
 
     await page.mouse.move(point.x, point.y);
     await page.mouse.down();
@@ -402,7 +403,7 @@ test.describe("hinged doors", () => {
     await expect
       .poll(async () => {
         const stored = await readStoredProject(page, project.id);
-        return stored.floor.rooms[0]!.room.vertices;
+        return (stored.floor as unknown as { vertices: unknown[] }).vertices;
       })
       .not.toEqual(verticesBefore);
 

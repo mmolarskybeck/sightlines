@@ -34,6 +34,7 @@ import type {
   PartitionDrawState,
   PartitionDuplicateGhostState
 } from "../components/plan/types";
+import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 // Minimum partition centerline length in floor millimeters.
 const PARTITION_MIN_LENGTH_MM = 100;
@@ -151,7 +152,7 @@ export function usePlanPartitionTool(options: {
           };
           const proposedMid = { xMm: origMid.xMm + deltaMm.xMm, yMm: origMid.yMm + deltaMm.yMm };
 
-          const placement = project.floor.rooms.find((candidate) =>
+          const placement = selectLegacyFloor(project).rooms.find((candidate) =>
             candidate.room.freestandingWalls.some((wall) => wall.id === current.wallId)
           );
           const partition = placement?.room.freestandingWalls.find(
@@ -270,7 +271,7 @@ export function usePlanPartitionTool(options: {
     if (!duplicatePartitionSourceWallId) return;
     const pointerMm = toSvgMm(event.clientX, event.clientY);
     if (!pointerMm) return;
-    const sourcePlacement = project.floor.rooms.find((candidate) =>
+    const sourcePlacement = selectLegacyFloor(project).rooms.find((candidate) =>
       candidate.room.freestandingWalls.some((wall) => wall.id === duplicatePartitionSourceWallId)
     );
     const source = sourcePlacement?.room.freestandingWalls.find(
@@ -280,7 +281,7 @@ export function usePlanPartitionTool(options: {
 
     const roomId = roomIdContainingPoint(project, pointerMm);
     const destination = roomId
-      ? project.floor.rooms.find((candidate) => candidate.roomId === roomId) ?? null
+      ? selectLegacyFloor(project).rooms.find((candidate) => candidate.roomId === roomId) ?? null
       : null;
     const targets: SnapTarget[] = [
       ...(destination
@@ -338,7 +339,7 @@ export function usePlanPartitionTool(options: {
     if (snapToGrid) {
       const roomId = roomIdContainingPoint(project, pointerMm);
       const placement = roomId
-        ? project.floor.rooms.find((candidate) => candidate.roomId === roomId) ?? null
+        ? selectLegacyFloor(project).rooms.find((candidate) => candidate.roomId === roomId) ?? null
         : null;
       const targets: SnapTarget[] = [
         ...(placement ? getPartitionDrawSnapTargets(placement, pointerMm, minorGridMm) : []),

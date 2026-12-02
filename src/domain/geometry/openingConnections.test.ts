@@ -9,6 +9,7 @@ import {
   OPENING_PAIR_MIN_OVERLAP_MM,
   OPENING_PAIR_MIN_OVERLAP_RATIO
 } from "./openingConnections";
+import { floorPlanFromLegacyRooms } from "../floorplan/legacyFloor";
 
 function room(roomId: string, offsetXMm: number): RoomPlacement {
   return createRectangularRoomPlacement({
@@ -52,7 +53,7 @@ function project(
     unit: "m",
     defaultWallHeightMm: 2500,
     defaultCenterlineHeightMm: 1450,
-    floor: { rooms: [room("room-a", 0), roomB] },
+    floor: floorPlanFromLegacyRooms([room("room-a", 0), roomB]),
     checklistArtworkIds: [],
     wallObjects: [a, b],
     floorObjects: [],

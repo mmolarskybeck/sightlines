@@ -4,6 +4,7 @@ import type { ConnectableOpeningWallObject, Project, RoomPlacement, WallObject }
 import { CURRENT_SCHEMA_VERSION } from "../project";
 import { DOOR_HEIGHT_MM, DOOR_WIDTH_MM } from "./createOpening";
 import { selectSharedOpeningConflicts } from "./sharedOpeningIssues";
+import { floorPlanFromLegacyRooms } from "../floorplan/legacyFloor";
 
 // Same fixture shape as sharedOpeningAnalysis.test.ts / store.test.ts's
 // setupSharedWallRooms and setupAmbiguousRooms: room-a's east wall and room-b's
@@ -33,7 +34,7 @@ function project(rooms: RoomPlacement[], wallObjects: WallObject[] = []): Projec
     unit: "m",
     defaultWallHeightMm: 2500,
     defaultCenterlineHeightMm: 1450,
-    floor: { rooms },
+    floor: floorPlanFromLegacyRooms(rooms),
     checklistArtworkIds: [],
     wallObjects,
     floorObjects: [],

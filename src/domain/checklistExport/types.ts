@@ -89,7 +89,7 @@ export type ChecklistExportPlacement = {
   kind: "wall" | "floor";
   roomName: string | null;
   wallName: string | null;
-  // Index into project.floor.rooms. Rooms.length when the placement's room
+  // Index into selectLegacyFloor(project).rooms. Rooms.length when the placement's room
   // can't be resolved, so orphans sort after everything real rather than first.
   roomIndex: number;
   // Index into that room's placeable walls (perimeter walls then partition

@@ -93,6 +93,7 @@ import {
 import { getSelectedWall, getWallDimensionLink, getWallNames } from "../../projectWalls";
 import { CheckedWorksInspector } from "./CheckedWorksInspector";
 import { getArrangeEligibility } from "../../store/arrangeEligibility";
+import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 type InspectorPaneProps = {
   measurement: ReturnType<typeof useMeasurementTool>;
@@ -280,7 +281,7 @@ export function InspectorPane({
 
   const selectedWallRoomPlacement =
     selectedWall
-      ? (project.floor.rooms.find((placement) =>
+      ? (selectLegacyFloor(project).rooms.find((placement) =>
           placement.room.walls.some((wall) => wall.id === selectedWall.id)
         ) ?? null)
       : null;
@@ -289,16 +290,16 @@ export function InspectorPane({
       ? getWallDimensionLink(project, selectedWall.id)
       : null;
   const selectedRoomPlacement = selectedRoomId
-    ? (project.floor.rooms.find((placement) => placement.roomId === selectedRoomId) ?? null)
+    ? (selectLegacyFloor(project).rooms.find((placement) => placement.roomId === selectedRoomId) ?? null)
     : null;
   // Stale partition ids from undo/redo resolve to null.
   const selectedFreestandingWall: FreestandingWall | null = selectedFreestandingWallId
-    ? (project.floor.rooms
+    ? (selectLegacyFloor(project).rooms
         .flatMap((placement) => placement.room.freestandingWalls)
         .find((wall) => wall.id === selectedFreestandingWallId) ?? null)
     : null;
   const selectedFreestandingWallPlacement = selectedFreestandingWallId
-    ? project.floor.rooms.find((placement) =>
+    ? selectLegacyFloor(project).rooms.find((placement) =>
         placement.room.freestandingWalls.some((wall) => wall.id === selectedFreestandingWallId)
       ) ?? null
     : null;
@@ -378,7 +379,7 @@ export function InspectorPane({
   // standing work nowhere to go. The store refuses that conversion anyway; this
   // disables the segment so the refusal is never the way a curator finds out.
   const noWallToHangSelectedArtworkOn =
-    placedFloorArtwork !== null && getPlaceableFloorWalls(project.floor).length === 0;
+    placedFloorArtwork !== null && getPlaceableFloorWalls(selectLegacyFloor(project)).length === 0;
 
   // Placement readouts measure the same outer footprint the elevation paints.
   // Keep persisted image dimensions untouched and adapt only this geometry
@@ -416,7 +417,7 @@ export function InspectorPane({
   // Explicit actions are never gated on the canvas "Ghosts" toggle — see
   // derivePartitionNeighborShimsForFloorWall.
   const partitionNeighborShimsForWall = (wallId: string | null | undefined) =>
-    wallId ? derivePartitionNeighborShimsForFloorWall(project.floor, wallId) : [];
+    wallId ? derivePartitionNeighborShimsForFloorWall(selectLegacyFloor(project), wallId) : [];
   const placedWallObjectPartitions = partitionNeighborShimsForWall(placedWallObject?.wallId);
   const wallPlacementNeighbors = placedWallObjectFootprint
     ? getWallPlacementNeighborEdges(

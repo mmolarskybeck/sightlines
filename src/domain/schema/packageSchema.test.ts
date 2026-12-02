@@ -7,6 +7,7 @@ import {
   readPackageManifest,
   type SightlinesPackage
 } from "./packageSchema";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 function makeManifest(overrides: Partial<SightlinesPackage> = {}): SightlinesPackage {
   return {
@@ -134,7 +135,7 @@ describe("readPackageManifest", () => {
       ...project,
       schemaVersion: 1,
       floor: {
-        rooms: project.floor.rooms.map((placement) => {
+        rooms: selectLegacyFloor(project).rooms.map((placement) => {
           const { freestandingWalls: _dropped, ...room } = placement.room;
           return { ...placement, room };
         })
@@ -147,7 +148,7 @@ describe("readPackageManifest", () => {
     const parsed = readPackageManifest(manifest);
     expect(parsed.project.schemaVersion).toBe(project.schemaVersion);
     expect(parsed.project.floorObjects).toEqual([]);
-    expect(parsed.project.floor.rooms[0].room.freestandingWalls).toEqual([]);
+    expect(selectLegacyFloor(parsed.project).rooms[0].room.freestandingWalls).toEqual([]);
   });
 
   it("rejects an embedded project document newer than the app", () => {

@@ -7,6 +7,7 @@ import { createPolygonRoomPlacement } from "./createRoom";
 import { resizeWallPreservingAngles } from "./editRoom";
 import { moveRoomWall } from "./reshapeRoom";
 import { applyPlanPreview, type PlanPreview } from "./planPreview";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Same L-shape reshapeRoom.test.ts uses for "rejects an offset that makes
 // the re-intersected loop self-crossing" — a wall-slide on wall1 (v1->v2,
@@ -29,7 +30,7 @@ function polygonRoomProject(): Project {
     heightMm: feetToMm(12),
     pointsFloorMm: L_SHAPE
   });
-  return { ...base, floor: { rooms: [placement] } };
+  return { ...base, floor: floorPlanFromLegacyRooms([placement]) };
 }
 
 describe("applyPlanPreview", () => {
@@ -56,8 +57,7 @@ describe("applyPlanPreview", () => {
       // refuses to numeric-resize a non-rectangular room's wall.
       const skewed: Project = {
         ...project,
-        floor: {
-          rooms: project.floor.rooms.map((placement) => ({
+        floor: floorPlanFromLegacyRooms(selectLegacyFloor(project).rooms.map((placement) => ({
             ...placement,
             room: {
               ...placement.room,
@@ -65,8 +65,7 @@ describe("applyPlanPreview", () => {
                 vertex.id === "v-se" ? { ...vertex, xMm: feetToMm(29) } : vertex
               )
             }
-          }))
-        }
+          })))
       };
 
       expect(() =>
@@ -98,8 +97,13 @@ describe("applyPlanPreview", () => {
         roomMove: { roomId: "room-main", offsetXMm: 500, offsetYMm: 300 }
       });
 
-      expect(result.floor.rooms[0]).toMatchObject({ offsetXMm: 500, offsetYMm: 300 });
-      expect(result.floor.rooms[0].room).toBe(project.floor.rooms[0].room);
+      const before = selectLegacyFloor(project).rooms[0];
+      const after = selectLegacyFloor(result).rooms[0];
+      expect(after).toMatchObject({ offsetXMm: 0, offsetYMm: 0 });
+      expect(after.room.vertices).toEqual(
+        before.room.vertices.map((v) => ({ ...v, xMm: v.xMm + 500, yMm: v.yMm + 300 }))
+      );
+      expect(after.room.walls).toEqual(before.room.walls);
       expect(result.wallObjects).toBe(project.wallObjects);
     });
   });
@@ -116,12 +120,12 @@ describe("applyPlanPreview", () => {
         vertexMove: { roomId: "room-main", vertexId: "v-ne", xMm: feetToMm(10), yMm: feetToMm(28) }
       });
 
-      const vertex = result.floor.rooms[0].room.vertices.find((v) => v.id === "v-ne");
+      const vertex = selectLegacyFloor(result).rooms[0].room.vertices.find((v) => v.id === "v-ne");
       expect(vertex).toMatchObject({ xMm: feetToMm(10), yMm: feetToMm(28) });
       // Untouched vertices are the same objects (shallow splice, not a deep clone).
-      const untouchedBefore = project.floor.rooms[0].room.vertices.find((v) => v.id === "v-nw");
-      const untouchedAfter = result.floor.rooms[0].room.vertices.find((v) => v.id === "v-nw");
-      expect(untouchedAfter).toBe(untouchedBefore);
+      const untouchedBefore = selectLegacyFloor(project).rooms[0].room.vertices.find((v) => v.id === "v-nw");
+      const untouchedAfter = selectLegacyFloor(result).rooms[0].room.vertices.find((v) => v.id === "v-nw");
+      expect(untouchedAfter).toEqual(untouchedBefore);
     });
   });
 
@@ -139,7 +143,7 @@ describe("applyPlanPreview", () => {
 
     it("falls back to the pre-slide project (by reference) when moveRoomWall throws", () => {
       const project = polygonRoomProject();
-      const wallId = project.floor.rooms[0].room.walls[1].id; // the L's inner leg
+      const wallId = selectLegacyFloor(project).rooms[0].room.walls[1].id; // the L's inner leg
 
       // Ground truth: moveRoomWall itself throws for this offset.
       expect(() => moveRoomWall(project, "room-l", wallId, 2000)).toThrow();
@@ -165,8 +169,8 @@ describe("applyPlanPreview", () => {
       // roomMove conflict on the offset and layer order observable here;
       // the two layers now compose without interacting.)
       const resizeOnly = resizeWallPreservingAngles(project, "wall-north", feetToMm(30), "end").project;
-      expect(resizeOnly.floor.rooms[0].offsetXMm).toBe(0);
-      expect(resizeOnly.floor.rooms[0].offsetYMm).toBe(0);
+      expect(selectLegacyFloor(resizeOnly).rooms[0].offsetXMm).toBe(0);
+      expect(selectLegacyFloor(resizeOnly).rooms[0].offsetYMm).toBe(0);
 
       const preview: PlanPreview = {
         wallResize: { wallId: "wall-north", lengthMm: feetToMm(30), anchor: "end" },
@@ -175,11 +179,14 @@ describe("applyPlanPreview", () => {
 
       const result = applyPlanPreview(project, preview);
 
-      // roomMove's absolute offset lands untouched...
-      expect(result.floor.rooms[0]).toMatchObject({ offsetXMm: 500, offsetYMm: 300 });
-      // ...and the resize's effect on the ROOM geometry still shows through —
-      // roomMove only overrides offsetXMm/offsetYMm.
-      expect(result.floor.rooms[0].room).toEqual(resizeOnly.floor.rooms[0].room);
+      // roomMove shifts the (floor-space) vertices by the preview offset...
+      expect(selectLegacyFloor(result).rooms[0]).toMatchObject({ offsetXMm: 0, offsetYMm: 0 });
+      // ...and the resize's effect on the ROOM geometry still shows through.
+      const resizedRoom = selectLegacyFloor(resizeOnly).rooms[0].room;
+      expect(selectLegacyFloor(result).rooms[0].room).toEqual({
+        ...resizedRoom,
+        vertices: resizedRoom.vertices.map((v) => ({ ...v, xMm: v.xMm + 500, yMm: v.yMm + 300 }))
+      });
     });
   });
 });

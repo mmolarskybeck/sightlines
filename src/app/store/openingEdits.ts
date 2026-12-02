@@ -37,6 +37,7 @@ import type {
   WallObject
 } from "../../domain/project";
 import { getProjectWalls } from "../projectWalls";
+import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 // The slot-freedom predicates now live in the domain (the shared-opening
 // analyzer needs them and must not import from `src/app`). Re-exported here so
@@ -536,7 +537,7 @@ export function syncPartnerResize(
 // DoorLeaf. A wall on no room loop (a partition face, whose two sides are both
 // "interior") has no such answer, and gets the same default as a CCW room.
 function isCounterClockwiseRoomOfWall(project: Project, wallId: string): boolean {
-  for (const placement of project.floor.rooms) {
+  for (const placement of selectLegacyFloor(project).rooms) {
     if (!placement.room.walls.some((wall) => wall.id === wallId)) continue;
     return signedAreaMm2(placement.room.vertices) > 0;
   }

@@ -6,6 +6,7 @@ import {
   resolveSavedViewRoomId,
   resolveSavedViewRoomLabel
 } from "./savedViews";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "./floorplan/legacyFloor";
 
 // The sample "Main Gallery" (room-main) spans 0..28ft × 0..18ft in floor mm,
 // with a zero offset/rotation placement, so world (x, z) equals floor mm / 1000.
@@ -48,14 +49,14 @@ describe("isDegeneratePose", () => {
 describe("resolveSavedViewRoomId", () => {
   it("returns the room containing the camera", () => {
     const project = createSampleProject();
-    expect(resolveSavedViewRoomId(poseFrom(INSIDE, OUTSIDE), project.floor.rooms)).toBe(
+    expect(resolveSavedViewRoomId(poseFrom(INSIDE, OUTSIDE), selectLegacyFloor(project).rooms)).toBe(
       "room-main"
     );
   });
 
   it("falls back to the room containing the target when the camera is outside", () => {
     const project = createSampleProject();
-    expect(resolveSavedViewRoomId(poseFrom(OUTSIDE, INSIDE), project.floor.rooms)).toBe(
+    expect(resolveSavedViewRoomId(poseFrom(OUTSIDE, INSIDE), selectLegacyFloor(project).rooms)).toBe(
       "room-main"
     );
   });
@@ -63,7 +64,7 @@ describe("resolveSavedViewRoomId", () => {
   it("returns undefined when both camera and target are outside every room", () => {
     const project = createSampleProject();
     expect(
-      resolveSavedViewRoomId(poseFrom(OUTSIDE, OUTSIDE), project.floor.rooms)
+      resolveSavedViewRoomId(poseFrom(OUTSIDE, OUTSIDE), selectLegacyFloor(project).rooms)
     ).toBeUndefined();
   });
 });
@@ -87,13 +88,15 @@ describe("resolveSavedViewRoomLabel", () => {
 
   it("reflects a live rename rather than any cached label", () => {
     const project = createSampleProject();
-    project.floor.rooms[0].room.name = "Gallery 2";
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    rooms[0].room.name = "Gallery 2";
+    project.floor = floorPlanFromLegacyRooms(rooms);
     expect(resolveSavedViewRoomLabel(project, viewFor("room-main"))).toBe("Gallery 2");
   });
 
   it("returns undefined when the stored room id no longer resolves", () => {
     const project = createSampleProject();
-    project.floor.rooms = [];
+    project.floor = floorPlanFromLegacyRooms([]);
     expect(resolveSavedViewRoomLabel(project, viewFor("room-main"))).toBeUndefined();
   });
 

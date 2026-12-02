@@ -113,6 +113,7 @@ import { createSavedViewRenderRef } from "./savedViewRenderRef";
 import { useExportActions } from "./hooks/useExportActions";
 import { useSavedViewThumbnails } from "./hooks/useSavedViewThumbnails";
 import { rendererBenchmarkEnabled } from "./rendererBenchmarkFlag";
+import { selectLegacyFloor } from "../domain/floorplan/legacyFloor";
 
 const ElevationView = lazy(() =>
   import("./components/elevation/ElevationView").then((module) => ({ default: module.ElevationView }))
@@ -682,7 +683,7 @@ export function App() {
   const wallsForSwitcher = useMemo<WallSwitcherEntry[]>(
     () =>
       project
-        ? project.floor.rooms.flatMap((placement) =>
+        ? selectLegacyFloor(project).rooms.flatMap((placement) =>
             getRoomPlaceableWalls(placement.room).map((wall) => ({
               id: wall.id,
               name: wall.name,
@@ -706,7 +707,7 @@ export function App() {
       viewMode,
       project?.unit ?? "no-project",
       gridPrecisionFloorMm ?? "auto",
-      project?.floor.rooms.length ?? 0,
+      (project?.floor.rooms.length ?? 0),
       // The checklist editor unmounts the toolbar; its return mounts a fresh
       // element the previous measurement never saw.
       showChecklistEditor ? "editor" : "canvas"
@@ -944,7 +945,7 @@ export function App() {
   // still carries its birth names, and destructive as soon as one was typed —
   // so the confirm is raised only in the second case.
   const requestSetNorthWall = (roomId: string, wallId: string) => {
-    const placement = project.floor.rooms.find(
+    const placement = selectLegacyFloor(project).rooms.find(
       (candidate) => candidate.roomId === roomId
     );
     if (!placement) return;

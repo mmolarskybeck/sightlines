@@ -17,6 +17,7 @@ import { getPartitionClearances } from "./partitionSpacing";
 import { isPointInPolygon, type Point } from "./polygon";
 import { unitLeftNormalOrZero } from "./vector";
 import type { WallWithGeometry } from "./walls";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 export const DEFAULT_FREESTANDING_THICKNESS_MM = 304.8;
 
@@ -108,7 +109,7 @@ export type FloorPartition = {
 };
 
 // Takes a Floor rather than a whole Project for the same reason getFloorWalls
-// does: the elevation view holds only `project.floor.rooms`.
+// does: the elevation view holds only `selectLegacyFloor(project).rooms`.
 export function getFloorPartitions(floor: Floor): FloorPartition[] {
   return floor.rooms.flatMap((placement) =>
     placement.room.freestandingWalls.map((wall) => ({
@@ -170,13 +171,13 @@ function buildFace(
 // ---------------------------------------------------------------------------
 
 function findPlacementByRoomId(project: Project, roomId: string): RoomPlacement {
-  const placement = project.floor.rooms.find((candidate) => candidate.roomId === roomId);
+  const placement = selectLegacyFloor(project).rooms.find((candidate) => candidate.roomId === roomId);
   if (!placement) throw new Error(`Room not found: ${roomId}`);
   return placement;
 }
 
 function findPlacementByPartitionId(project: Project, wallId: string): RoomPlacement {
-  const placement = project.floor.rooms.find((candidate) =>
+  const placement = selectLegacyFloor(project).rooms.find((candidate) =>
     candidate.room.freestandingWalls.some((wall) => wall.id === wallId)
   );
   if (!placement) throw new Error(`Partition not found: ${wallId}`);
@@ -186,11 +187,9 @@ function findPlacementByPartitionId(project: Project, wallId: string): RoomPlace
 function replaceRoom(project: Project, roomId: string, nextRoom: Room): Project {
   return {
     ...project,
-    floor: {
-      rooms: project.floor.rooms.map((placement) =>
+    floor: floorPlanFromLegacyRooms(selectLegacyFloor(project).rooms.map((placement) =>
         placement.roomId === roomId ? { ...placement, room: nextRoom } : placement
-      )
-    }
+      ))
   };
 }
 
@@ -217,7 +216,7 @@ function updatePartition(
 // The room whose floor polygon (floor-space) contains a point — partition
 // room-assignment (spec §6.4). First match wins.
 export function roomIdContainingPoint(project: Project, pointFloorMm: Point): string | null {
-  for (const placement of project.floor.rooms) {
+  for (const placement of selectLegacyFloor(project).rooms) {
     const polygon = placement.room.vertices.map((vertex) => ({
       xMm: vertex.xMm + placement.offsetXMm,
       yMm: vertex.yMm + placement.offsetYMm

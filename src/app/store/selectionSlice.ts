@@ -1,6 +1,7 @@
 import type { Project } from "../../domain/project";
 import type { AppState, ViewMode } from "../store";
 import { telemetry } from "../telemetry/telemetry";
+import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 // Selection is transient view state: never persisted or undoable.
 //   none           — nothing selected
@@ -206,7 +207,7 @@ export function createSelectionSlice(
       autoAcceptArrangeSession();
       const project = get().project;
       if (!project) return;
-      const exists = project.floor.rooms.some((placement) =>
+      const exists = selectLegacyFloor(project).rooms.some((placement) =>
         placement.room.freestandingWalls.some((wall) => wall.id === wallId)
       );
       if (!exists) return;

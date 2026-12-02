@@ -16,6 +16,7 @@ import { buildFloorWallsById, evaluateOpeningPairWith } from "./openingConnectio
 import { isPointInPolygon, signedAreaMm2 } from "./polygon";
 import { unitLeftNormalOrZero } from "./vector";
 import { getWallsWithGeometry } from "./walls";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Pure derivation: Project -> a serializable 3D scene description. NO three.js
 // imports live here so the whole thing is unit-testable. The render layer
@@ -288,7 +289,7 @@ export function deriveScene3d(
   }
 
   const roomIdByWallId = new Map(
-    project.floor.rooms.flatMap((placement) =>
+    selectLegacyFloor(project).rooms.flatMap((placement) =>
       placement.room.walls.map((wall) => [wall.id, placement.roomId] as const)
     )
   );
@@ -336,7 +337,7 @@ export function deriveScene3d(
   // Derived up front rather than inline in the returned literal: floor objects
   // now need the rooms' floor-space polygons to resolve a suspension anchor
   // (see suspensionFields), and re-deriving them per object would be quadratic.
-  const rooms = project.floor.rooms.map((placement) =>
+  const rooms = selectLegacyFloor(project).rooms.map((placement) =>
     deriveRoom(placement, wallObjectsByWallId, artworksById, openConnectionsByObjectId)
   );
 

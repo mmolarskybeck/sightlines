@@ -17,6 +17,7 @@ import {
   type Vec2,
   type WallPanel3d
 } from "./scene3d";
+import { floorPlanFromLegacyRooms } from "../floorplan/legacyFloor";
 
 // Build a closed wall loop from an ordered vertex ring.
 function makeRoom(
@@ -66,7 +67,7 @@ function makeProject(
     unit: "m",
     defaultWallHeightMm: 2500,
     defaultCenterlineHeightMm: 1450,
-    floor: { rooms: placements },
+    floor: floorPlanFromLegacyRooms(placements),
     checklistArtworkIds: [],
     wallObjects: objects.wallObjects ?? [],
     floorObjects: objects.floorObjects ?? [],
@@ -190,25 +191,6 @@ describe("deriveScene3d — floor-space placement", () => {
     expect(room.floorPolygon).toContainEqual({ xMm: 1000, yMm: 2000 });
     expect(room.floorPolygon).toContainEqual({ xMm: 5000, yMm: 5000 });
     expect(room.walls[0].start).toEqual({ xMm: 1000, yMm: 2000 });
-  });
-
-  it("applies rotation about the room origin then the offset", () => {
-    const scene = deriveScene3d(
-      makeProject([
-        makePlacement(makeRoom("room-a", CCW_RECT, 2500), {
-          rotationDeg: 90,
-          offsetXMm: 1000,
-          offsetYMm: 2000
-        })
-      ])
-    );
-
-    const rotated = scene.rooms[0].floorPolygon.map((point) => ({
-      xMm: Math.round(point.xMm),
-      yMm: Math.round(point.yMm)
-    }));
-    expect(rotated).toContainEqual({ xMm: 1000, yMm: 6000 });
-    expect(rotated).toContainEqual({ xMm: -2000, yMm: 2000 });
   });
 });
 

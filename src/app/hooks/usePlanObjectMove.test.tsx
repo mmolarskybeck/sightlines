@@ -9,6 +9,7 @@ import {
 import type { Project, WallObject } from "../../domain/project";
 import { createSampleProject } from "../../domain/sample/sampleProject";
 import { usePlanObjectMove, type PlanObjectMoveDeps } from "./usePlanObjectMove";
+import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 // Pressing a shelf in PLAN drags the assembly: the slab plus the works standing
 // on it, rigid, through the group-level planGroupMove entry and out through
@@ -71,7 +72,7 @@ function renderMove(project: Project, overrides: Partial<PlanObjectMoveDeps> = {
       // Client px map 1:1 onto floor mm.
       toSvgMm: (clientX, clientY) => ({ xMm: clientX, yMm: clientY }),
       project,
-      floorWallsForTool: getPlaceableFloorWalls(project.floor),
+      floorWallsForTool: getPlaceableFloorWalls(selectLegacyFloor(project)),
       snappingWallObjects: project.wallObjects,
       floorObjectRoomIds: new Map(),
       // Generous, so the cross-wall test can actually capture the far wall.
@@ -95,7 +96,7 @@ function renderMove(project: Project, overrides: Partial<PlanObjectMoveDeps> = {
 // The press params PlacedObjectsLayer builds for a wall object, off the same
 // plan-rect helper.
 function pressParams(project: Project, object: WallObject) {
-  const wall = getPlaceableFloorWalls(project.floor).find(
+  const wall = getPlaceableFloorWalls(selectLegacyFloor(project)).find(
     (candidate) => candidate.id === object.wallId
   )!;
   const depthMm = object.kind === "shelf" ? object.depthMm : WALL_OBJECT_PLAN_DEPTH_MM;

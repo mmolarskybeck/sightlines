@@ -14,6 +14,7 @@ import { useAppStore } from "../../store";
 import { TooltipProvider } from "../ui/tooltip";
 import { ElevationView } from "./ElevationView";
 import type { WallObject } from "../../../domain/project";
+import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 class MockResizeObserver {
   constructor(private callback: ResizeObserverCallback) {}
@@ -67,7 +68,7 @@ afterEach(() => {
 
 function setupWall(wallObjects: WallObject[]) {
   const project = createSampleProject();
-  const wall = getWallsWithGeometry(project.floor.rooms[0].room)[0];
+  const wall = getWallsWithGeometry(selectLegacyFloor(project).rooms[0].room)[0];
   const withObjects = { ...project, wallObjects };
   useAppStore.setState({ project: withObjects });
   return { project: withObjects, wall };

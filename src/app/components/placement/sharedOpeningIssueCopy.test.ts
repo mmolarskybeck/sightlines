@@ -20,6 +20,7 @@ import {
   describeSharedOpeningTarget
 } from "./sharedOpeningIssueCopy";
 import { selectSharedOpeningConflicts } from "../../../domain/placement/sharedOpeningIssues";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 // Same fixture shape as sharedOpeningIssues.test.ts (room-a's east wall and
 // room-b's west wall are coincident anti-parallel twins, so x mirrors to
@@ -52,7 +53,7 @@ function project(rooms: RoomPlacement[], wallObjects: WallObject[] = []): Projec
     unit: "m",
     defaultWallHeightMm: 2500,
     defaultCenterlineHeightMm: 1450,
-    floor: { rooms },
+    floor: floorPlanFromLegacyRooms(rooms),
     checklistArtworkIds: [],
     wallObjects,
     floorObjects: [],
@@ -207,7 +208,7 @@ describe("describeSharedOpeningConflict", () => {
       const fixture = FIXTURES[reason];
       const ids = [
         fixture.id,
-        ...fixture.floor.rooms.flatMap((placement) => [
+        ...selectLegacyFloor(fixture).rooms.flatMap((placement) => [
           placement.roomId,
           placement.room.id,
           ...placement.room.walls.map((wall) => wall.id),
@@ -294,12 +295,10 @@ describe("describeSharedOpeningConflict", () => {
       const fixture = FIXTURES["missing-twin"];
       const unnamed: Project = {
         ...fixture,
-        floor: {
-          rooms: fixture.floor.rooms.map((placement) => ({
+        floor: floorPlanFromLegacyRooms(selectLegacyFloor(fixture).rooms.map((placement) => ({
             ...placement,
             room: { ...placement.room, name: "  " }
-          }))
-        }
+          })))
       };
       const conflict = selectSharedOpeningConflicts(unnamed)[0];
       const display = describeSharedOpeningConflict(conflict, unnamed);
@@ -314,7 +313,7 @@ describe("describeSharedOpeningConflict", () => {
       const { conflict, project: fixture } = conflictFor(reason);
       // Every room gone, the wall objects left behind: the shape a stale
       // conflict held across a room deletion would have.
-      const emptied: Project = { ...fixture, floor: { rooms: [] } };
+      const emptied: Project = { ...fixture, floor: floorPlanFromLegacyRooms([]) };
       const display = describeSharedOpeningConflict(conflict, emptied);
 
       expect(display.subject).toBe("Door");
@@ -348,25 +347,23 @@ const PAIRED = FIXTURES["paired-overhang"];
 function unnamedRooms(fixture: Project): Project {
   return {
     ...fixture,
-    floor: {
-      rooms: fixture.floor.rooms.map((placement) => ({
+    floor: floorPlanFromLegacyRooms(selectLegacyFloor(fixture).rooms.map((placement) => ({
         ...placement,
         room: { ...placement.room, name: "  " }
-      }))
-    }
+      })))
   };
 }
 
 // Every room gone, the wall objects left behind: the shape a stale reference
 // held across a room deletion would have.
 function withoutRooms(fixture: Project): Project {
-  return { ...fixture, floor: { rooms: [] } };
+  return { ...fixture, floor: floorPlanFromLegacyRooms([]) };
 }
 
 function idsIn(fixture: Project): string[] {
   return [
     fixture.id,
-    ...fixture.floor.rooms.flatMap((placement) => [
+    ...selectLegacyFloor(fixture).rooms.flatMap((placement) => [
       placement.roomId,
       placement.room.id,
       ...placement.room.walls.map((wall) => wall.id),
@@ -396,9 +393,7 @@ describe("describeSharedConnection", () => {
   it("names the far room alone when the near one has no name", () => {
     const nearRoomGone: Project = {
       ...PAIRED,
-      floor: {
-        rooms: PAIRED.floor.rooms.filter((placement) => placement.roomId !== "room-a")
-      }
+      floor: floorPlanFromLegacyRooms(selectLegacyFloor(PAIRED).rooms.filter((placement) => placement.roomId !== "room-a"))
     };
 
     expect(describeSharedConnection(nearRoomGone, "door-a", "door-b")).toBe(
@@ -426,12 +421,10 @@ describe("describeSharedConnection", () => {
   it("degrades when both sides carry the same room name", () => {
     const sameName: Project = {
       ...PAIRED,
-      floor: {
-        rooms: PAIRED.floor.rooms.map((placement) => ({
+      floor: floorPlanFromLegacyRooms(selectLegacyFloor(PAIRED).rooms.map((placement) => ({
           ...placement,
           room: { ...placement.room, name: "Gallery 1" }
-        }))
-      }
+        })))
     };
 
     expect(describeSharedConnection(sameName, "door-a", "door-b")).toBe(
@@ -585,15 +578,13 @@ describe("describeSharedOpeningTarget", () => {
   it("falls back to the room when the wall has no name", () => {
     const unnamedWalls: Project = {
       ...PAIRED,
-      floor: {
-        rooms: PAIRED.floor.rooms.map((placement) => ({
+      floor: floorPlanFromLegacyRooms(selectLegacyFloor(PAIRED).rooms.map((placement) => ({
           ...placement,
           room: {
             ...placement.room,
             walls: placement.room.walls.map((wall) => ({ ...wall, name: "  " }))
           }
-        }))
-      }
+        })))
     };
 
     expect(

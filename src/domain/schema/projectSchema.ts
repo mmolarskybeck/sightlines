@@ -4,6 +4,9 @@ import { parseFaceWallId } from "../geometry/freestandingWalls";
 import { normalizeOpeningPairs } from "../placement/openingPairs";
 import { isMonitorArtwork, MONITOR_PEDESTAL_HEIGHT_MM } from "../geometry/monitorGlyphs";
 import { newId } from "../id";
+import { migrateFloorV8ToV9 } from "../floorplan/migrateV9";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
+import type { FloorPlan } from "../floorplan/types";
 
 const displayUnitSchema = z.enum(["in", "ft", "cm", "m"]);
 
@@ -423,6 +426,88 @@ const roomPlacementSchema = z
     }
   });
 
+// The legacy per-room floor (schema <= 8). Only the v8 -> v9 migration reads it.
+const legacyFloorSchema = z.object({
+  rooms: z.array(roomPlacementSchema)
+});
+
+// The canonical wall-centric floor (schema v9, docs/wall-model-plan.md §3).
+// Key order matches migrateFloorV8ToV9's output so a parsed document
+// serialises byte-identically to a freshly migrated one.
+const planVertexSchema = z.object({
+  id: hashFreeIdSchema,
+  xMm: z.number().finite(),
+  yMm: z.number().finite()
+});
+
+const planWallSchema = z.object({
+  id: hashFreeIdSchema,
+  name: z.string().min(1),
+  sideNames: z
+    .object({ a: z.string().min(1).optional(), b: z.string().min(1).optional() })
+    .optional(),
+  startVertexId: z.string().min(1),
+  endVertexId: z.string().min(1),
+  heightMm: z.number().positive(),
+  thicknessMm: z.number().finite().nonnegative(),
+  bodySide: z.enum(["a", "b"]).optional(),
+  isOpenSide: z.literal(true).optional(),
+  defaultCenterlineHeightMm: z.number().positive().optional()
+});
+
+const planRoomSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  heightMm: z.number().positive(),
+  anchor: z.object({ xMm: z.number().finite(), yMm: z.number().finite() })
+});
+
+const floorPlanSchema = z
+  .object({
+    vertices: z.array(planVertexSchema),
+    walls: z.array(planWallSchema),
+    rooms: z.array(planRoomSchema)
+  })
+  .superRefine((floor, context) => {
+    const issue = (message: string, path: (string | number)[]) =>
+      context.addIssue({ code: z.ZodIssueCode.custom, message, path });
+    const vertexById = new Map<string, { xMm: number; yMm: number }>();
+    for (const vertex of floor.vertices) {
+      if (vertexById.has(vertex.id)) issue(`Duplicate vertex id ${vertex.id}.`, ["vertices", vertex.id]);
+      vertexById.set(vertex.id, vertex);
+    }
+    const wallIds = new Set<string>();
+    let broken = false;
+    for (const wall of floor.walls) {
+      const path = ["walls", wall.id];
+      if (wallIds.has(wall.id)) issue(`Duplicate wall id ${wall.id}.`, path);
+      wallIds.add(wall.id);
+      const start = vertexById.get(wall.startVertexId);
+      const end = vertexById.get(wall.endVertexId);
+      if (!start || !end) {
+        broken = true;
+        issue(`Wall ${wall.id} references a missing vertex.`, path);
+      } else if (wall.startVertexId === wall.endVertexId || (start.xMm === end.xMm && start.yMm === end.yMm)) {
+        broken = true;
+        issue(`Wall ${wall.id} has zero length.`, path);
+      }
+    }
+    const roomIds = new Set<string>();
+    for (const room of floor.rooms) {
+      if (roomIds.has(room.id)) issue(`Duplicate room id ${room.id}.`, ["rooms", room.id]);
+      roomIds.add(room.id);
+    }
+    if (broken) return;
+    // Phase 2: until every reader is on the floorplan API, a stored floor must
+    // project back to the legacy per-room shape. Refusing it here keeps a bad
+    // write out of storage and a bad file from crashing the first render.
+    try {
+      selectLegacyFloor({ floor: floor as FloorPlan });
+    } catch (error) {
+      issue(error instanceof Error ? error.message : "Floor has no legacy room view.", ["rooms"]);
+    }
+  });
+
 // The checklist panel's explicit sort/grouping choice (2026-08-31). Optional
 // and PURELY ADDITIVE — absent means "no explicit choice yet" (the app derives
 // a default), so no schema-version bump: an older build simply strips the key
@@ -441,10 +526,8 @@ export const projectSchema = z
     unit: displayUnitSchema,
     defaultWallHeightMm: z.number().positive(),
     defaultCenterlineHeightMm: z.number().positive(),
-    floor: z.object({
-      // Empty floors are valid; users may begin from the checklist.
-      rooms: z.array(roomPlacementSchema)
-    }),
+    // Empty floors are valid; users may begin from the checklist.
+    floor: floorPlanSchema,
     checklistArtworkIds: z.array(z.string()),
     checklistView: checklistViewSchema.optional(),
     wallObjects: z.array(wallObjectSchema).default([]),
@@ -462,7 +545,15 @@ export const projectSchema = z
   .superRefine((project, context) => {
     const measurementIds = new Set<string>();
     const elevationWallIds = new Set<string>();
-    for (const placement of project.floor.rooms) {
+    // Runs on a floor that may have failed floorPlanSchema's own checks, whose
+    // issues are already reported.
+    let legacyRooms: ReturnType<typeof selectLegacyFloor>["rooms"] = [];
+    try {
+      legacyRooms = selectLegacyFloor(project as unknown as { floor: FloorPlan }).rooms;
+    } catch {
+      legacyRooms = [];
+    }
+    for (const placement of legacyRooms) {
       for (const wall of placement.room.walls) elevationWallIds.add(wall.id);
       for (const partition of placement.room.freestandingWalls) {
         elevationWallIds.add(`${partition.id}#a`);
@@ -646,8 +737,30 @@ const MIGRATIONS: Record<number, (doc: Doc, context: ProjectMigrationContext) =>
   // v8 turns the v7 ATTACHED support (ArtworkFloorObject.support) into a
   // standalone SupportFloorObject, and drops ArtworkFloorObject.monitorSupport.
   // A real rewrite, not a version stamp — see migrateV7ToV8.
-  7: (doc, context) => migrateV7ToV8(doc, context)
+  7: (doc, context) => migrateV7ToV8(doc, context),
+  // v9 stores the floor as one wall-centric graph (docs/wall-model-plan.md §5):
+  // room-local vertices and partitions become floor-space vertices and walls,
+  // offsets are baked in, rooms become named anchors. Lossless — see
+  // migrateV8ToV9.
+  8: (doc) => migrateV8ToV9(doc)
 };
+
+// ─── v8 -> v9: the per-room floor becomes one wall graph ───────────────────
+//
+// The legacy floor is validated with its own (v8) schema first, because the
+// restructure assumes closed loops and existing vertices; a v8 floor that was
+// never valid fails here with the same message shape the current schema gives.
+function migrateV8ToV9(doc: Doc): Doc {
+  const legacy = legacyFloorSchema.safeParse(doc.floor);
+  if (!legacy.success) {
+    const [issue] = legacy.error.issues;
+    const path = ["floor", ...(issue?.path ?? [])].join(".");
+    throw new Error(
+      `this project's data doesn't match the Sightlines format (${path}: ${issue?.message ?? "invalid floor"}).`
+    );
+  }
+  return { ...doc, floor: migrateFloorV8ToV9(legacy.data).floor, schemaVersion: 9 };
+}
 
 // ─── v7 -> v8: attached supports become floor objects ──────────────────────
 //

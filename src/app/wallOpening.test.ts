@@ -9,6 +9,7 @@ import {
 } from "../domain/project";
 import { NO_SELECTION, type Selection } from "./store/selectionSlice";
 import { buildOpenWallRequest, shouldOpenWallOnKey } from "./wallOpening";
+import { floorPlanFromLegacyRooms } from "../domain/floorplan/legacyFloor";
 
 const A_EAST = "room-a-wall-east";
 const A_NORTH = "room-a-wall-north";
@@ -34,7 +35,7 @@ function project(rooms: RoomPlacement[], wallObjects: WallObject[] = []): Projec
     unit: "m",
     defaultWallHeightMm: 2500,
     defaultCenterlineHeightMm: 1450,
-    floor: { rooms },
+    floor: floorPlanFromLegacyRooms(rooms),
     checklistArtworkIds: [],
     wallObjects,
     floorObjects: [],

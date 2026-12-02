@@ -16,6 +16,7 @@ import {
 } from "./createRoom";
 import { getFloorBounds, getWallsWithGeometry } from "./walls";
 import { signedAreaMm2 } from "./polygon";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // A clockwise (signed area < 0) L-shape in floor space — the constructor
 // should reverse it to CCW at creation.
@@ -98,7 +99,7 @@ describe("createPolygonRoomPlacement", () => {
     const project = createSampleProject();
     const withRoom: typeof project = {
       ...project,
-      floor: { rooms: [...project.floor.rooms, placement] }
+      floor: floorPlanFromLegacyRooms([...selectLegacyFloor(project).rooms, placement])
     };
     // The closed-loop invariant (schema superRefine) holds.
     expect(() => parseProject(withRoom)).not.toThrow();
@@ -274,7 +275,7 @@ describe("createNextPolygonRoom", () => {
   it("names and numbers the next room off the existing floor", () => {
     const project = createSampleProject();
     const placement = createNextPolygonRoom(
-      project.floor,
+      selectLegacyFloor(project),
       project.defaultWallHeightMm,
       L_SHAPE
     );
@@ -289,10 +290,10 @@ describe("createNextRectangleRoom", () => {
   it("places a new rectangle to the right of the existing floor", () => {
     const project = createSampleProject();
     const room = createNextRectangleRoom(
-      project.floor,
+      selectLegacyFloor(project),
       project.defaultWallHeightMm
     );
-    const nextFloor = { rooms: [...project.floor.rooms, room] };
+    const nextFloor = { rooms: [...selectLegacyFloor(project).rooms, room] };
 
     expect(room.roomId).toBe("room-2");
     expect(room.room.name).toBe("Gallery 2");
@@ -305,7 +306,7 @@ describe("createNextDrawnRectangleRoom", () => {
   it("names and numbers the next room, placed at the drawn offset", () => {
     const project = createSampleProject();
     const room = createNextDrawnRectangleRoom(
-      project.floor,
+      selectLegacyFloor(project),
       project.defaultWallHeightMm,
       { offsetXMm: 2000, offsetYMm: 3000, widthMm: 4000, depthMm: 2500 }
     );
@@ -320,11 +321,11 @@ describe("createNextDrawnRectangleRoom", () => {
   it("skips existing room numbers when naming", () => {
     const project = createSampleProject();
     const first = createNextDrawnRectangleRoom(
-      project.floor,
+      selectLegacyFloor(project),
       project.defaultWallHeightMm,
       { offsetXMm: 0, offsetYMm: 0, widthMm: 4000, depthMm: 2500 }
     );
-    const floorWithFirst = { rooms: [...project.floor.rooms, first] };
+    const floorWithFirst = { rooms: [...selectLegacyFloor(project).rooms, first] };
     const second = createNextDrawnRectangleRoom(
       floorWithFirst,
       project.defaultWallHeightMm,
@@ -338,7 +339,7 @@ describe("createNextDrawnRectangleRoom", () => {
   it("rejects non-positive dimensions", () => {
     const project = createSampleProject();
     expect(() =>
-      createNextDrawnRectangleRoom(project.floor, project.defaultWallHeightMm, {
+      createNextDrawnRectangleRoom(selectLegacyFloor(project), project.defaultWallHeightMm, {
         offsetXMm: 0,
         offsetYMm: 0,
         widthMm: 0,

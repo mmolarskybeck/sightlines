@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Artwork, Project } from "../../../domain/project";
 import { ArtworkLibraryPicker, ArtworkLibraryView } from "./ArtworkLibrary";
+import { floorPlanFromLegacyRooms } from "../../../domain/floorplan/legacyFloor";
 
 afterEach(cleanup);
 
@@ -32,7 +33,7 @@ const project = {
   title: "Current project",
   unit: "ft",
   checklistArtworkIds: ["art-1"],
-  floor: { rooms: [] },
+  floor: floorPlanFromLegacyRooms([]),
   wallObjects: [],
   floorObjects: [],
   defaultWallHeightMm: 3000,

@@ -33,6 +33,7 @@ import type {
   VertexDragState,
   WallDragState
 } from "../components/plan/types";
+import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 // Reject rectangle drags below the smallest plausible room dimension.
 const RECT_ROOM_MIN_SIZE_MM = 500;
@@ -232,7 +233,7 @@ export function usePlanRoomEditing(options: {
       const pointerMm = toSvgMm(event.clientX, event.clientY);
       if (!pointerMm) return null;
 
-      const placement = project.floor.rooms.find(
+      const placement = selectLegacyFloor(project).rooms.find(
         (candidate) => candidate.roomId === current.roomId
       );
       if (!placement) return null;
@@ -390,7 +391,7 @@ export function usePlanRoomEditing(options: {
   // and hand off edge-band drags here. Only clientX/clientY are read.
   function beginRoomDrag(roomId: string, event: ReactPointerEvent<SVGElement>) {
     const { toSvgMm, project } = getDepsRef.current();
-    const placement = project.floor.rooms.find((candidate) => candidate.roomId === roomId);
+    const placement = selectLegacyFloor(project).rooms.find((candidate) => candidate.roomId === roomId);
     if (!placement) return;
 
     const startPointerMm = toSvgMm(event.clientX, event.clientY);
@@ -420,7 +421,7 @@ export function usePlanRoomEditing(options: {
   ) {
     const { toSvgMm, project } = getDepsRef.current();
     event.stopPropagation();
-    const placement = project.floor.rooms.find((candidate) => candidate.roomId === roomId);
+    const placement = selectLegacyFloor(project).rooms.find((candidate) => candidate.roomId === roomId);
     const vertex = placement?.room.vertices.find((candidate) => candidate.id === vertexId);
     if (!placement || !vertex) return;
 
@@ -461,7 +462,7 @@ export function usePlanRoomEditing(options: {
   function beginWallDrag(roomId: string, wallId: string, event: ReactPointerEvent<SVGElement>) {
     const { toSvgMm, project } = getDepsRef.current();
     event.stopPropagation();
-    const placement = project.floor.rooms.find((candidate) => candidate.roomId === roomId);
+    const placement = selectLegacyFloor(project).rooms.find((candidate) => candidate.roomId === roomId);
     const wall = placement?.room.walls.find((candidate) => candidate.id === wallId);
     if (!placement || !wall) return;
 

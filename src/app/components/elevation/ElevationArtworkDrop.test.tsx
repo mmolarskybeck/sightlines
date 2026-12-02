@@ -16,6 +16,7 @@ import { ARTWORK_DRAG_MIME } from "../library/artworkDragSession";
 import { useAppStore } from "../../store";
 import { TooltipProvider } from "../ui/tooltip";
 import { ElevationView } from "./ElevationView";
+import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 class MockResizeObserver {
   constructor(private callback: ResizeObserverCallback) {}
@@ -66,7 +67,7 @@ const FLOOR_FORM_WORK: Artwork = {
 function setup() {
   const project = createSampleProject();
   useAppStore.setState({ project });
-  const wall = getWallsWithGeometry(project.floor.rooms[0]!.room)[0]!;
+  const wall = getWallsWithGeometry(selectLegacyFloor(project).rooms[0]!.room)[0]!;
   const onPlaceArtwork = vi.fn();
   const view = render(
     <TooltipProvider>

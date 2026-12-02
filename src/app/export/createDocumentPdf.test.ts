@@ -35,6 +35,7 @@ import {
   resolveWallDimensionOutwardMm,
   type RenderSavedView
 } from "./createDocumentPdf";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 const ONE_PIXEL_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
@@ -380,7 +381,7 @@ describe("createDocumentPdf", () => {
           { xMm: 0, yMm: 6000 }
         ]
       });
-      project.floor.rooms = [placement];
+      project.floor = floorPlanFromLegacyRooms([placement]);
       return project;
     }
 
@@ -636,7 +637,9 @@ describe("running header with a long wall name", () => {
 
   function elevationPageTitle(wallName: string): string {
     const project = createSampleProject();
-    project.floor.rooms[0]!.room.walls[0]!.name = wallName;
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    rooms[0]!.room.walls[0]!.name = wallName;
+    project.floor = floorPlanFromLegacyRooms(rooms);
     const settings = settingsFor(project);
     settings.sections = {
       overview: false,

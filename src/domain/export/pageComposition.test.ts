@@ -15,6 +15,7 @@ import {
   planRectCorners
 } from "./pageComposition";
 import { buildPlanScene, type PlanScene } from "../scene2d/planScene";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 describe("page composition", () => {
   it("chooses the orientation that gives a wide drawing more usable scale", () => {
@@ -98,15 +99,16 @@ describe("page composition", () => {
   it("derives pages in document order and excludes invalid Saved views", () => {
     const project = createSampleProject();
     project.title = "Summer Rotation";
-    project.floor.rooms.push({
-      ...structuredClone(project.floor.rooms[0]!),
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    rooms.push({
+      ...structuredClone(rooms[0]!),
       roomId: "room-second",
       offsetXMm: 10_000,
       room: {
-        ...structuredClone(project.floor.rooms[0]!.room),
+        ...structuredClone(rooms[0]!.room),
         id: "room-second",
         name: "Gallery 2",
-        walls: structuredClone(project.floor.rooms[0]!.room.walls).map(
+        walls: structuredClone(rooms[0]!.room.walls).map(
           (wall, index) => ({
             ...wall,
             id: `second-wall-${index}`,
@@ -115,6 +117,7 @@ describe("page composition", () => {
         )
       }
     });
+    project.floor = floorPlanFromLegacyRooms(rooms);
     const views: SavedView[] = [
       {
         id: "view-1",

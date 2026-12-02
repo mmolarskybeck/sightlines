@@ -2,6 +2,7 @@ import { getWallOpenEligibility } from "../domain/geometry/wallCascade";
 import type { Project } from "../domain/project";
 import { isEditableTarget } from "./hooks/isEditableTarget";
 import { pickedWallIdOf, type Selection } from "./store/selectionSlice";
+import { selectLegacyFloor } from "../domain/floorplan/legacyFloor";
 
 // Pure helpers behind the open-wall confirmation, mirroring roomDeletion.ts.
 // Everything here derives from getWallOpenEligibility so the copy can never
@@ -59,7 +60,7 @@ export type OpenWallRequest = {
 };
 
 function findWall(project: Project, wallId: string) {
-  for (const placement of project.floor.rooms) {
+  for (const placement of selectLegacyFloor(project).rooms) {
     const wall = placement.room.walls.find((candidate) => candidate.id === wallId);
     if (wall) return { placement, wall };
   }

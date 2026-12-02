@@ -1,4 +1,5 @@
-export const CURRENT_SCHEMA_VERSION = 8;
+import type { FloorPlan } from "./floorplan/types";
+export const CURRENT_SCHEMA_VERSION = 9;
 export const CURRENT_ARTWORK_SCHEMA_VERSION = 1;
 export const CURRENT_ASSET_SCHEMA_VERSION = 1;
 
@@ -142,7 +143,9 @@ export type Project = {
   unit: DisplayUnit;
   defaultWallHeightMm: number;
   defaultCenterlineHeightMm: number;
-  floor: Floor;
+  // The canonical wall-centric floor (schema v9). Code not yet on the
+  // floorplan API reads the legacy per-room shape via selectLegacyFloor.
+  floor: FloorPlan;
   checklistArtworkIds: string[];
   checklistView?: ChecklistViewPreferences;
   wallObjects: WallObject[];
@@ -214,6 +217,8 @@ export type ReferenceMeasurement =
   | PlanReferenceMeasurement
   | ElevationReferenceMeasurement;
 
+// The legacy per-room floor (schema <= 8). No longer stored: it is the shape
+// selectLegacyFloor derives from Project.floor, and the v8->v9 migration input.
 export type Floor = {
   rooms: RoomPlacement[];
 };

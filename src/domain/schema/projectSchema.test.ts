@@ -3,10 +3,15 @@ import {
   CURRENT_SCHEMA_VERSION,
   type ArtworkFloorObject,
   type ArtworkWallObject,
+  type Project,
+  type RoomPlacement,
   type OpeningWallObject,
   type SupportFloorObject,
   type ShelfWallObject
 } from "../project";
+import { createRectangularRoomPlacement } from "../geometry/createRoom";
+import { createFreestandingWall } from "../geometry/freestandingWalls";
+import { isPointInPolygon } from "../geometry/polygon";
 import { createSampleProject } from "../sample/sampleProject";
 import { feetToMm, inchesToMm } from "../units/length";
 import {
@@ -16,6 +21,7 @@ import {
   migrateProjectWithReport,
   parseProject
 } from "./projectSchema";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 function makeOpening(
   overrides: Partial<OpeningWallObject & { connectsToObjectId?: string }> = {}
@@ -50,6 +56,18 @@ function supportedFloorArtwork(
     wallYMm: inchesToMm(57),
     ...overrides
   };
+}
+
+// A raw legacy-shaped (schema <= 8) document: the sample with its floor written
+// as per-room placements, which only migrateProject can read.
+function legacyDocument(
+  project: Project,
+  schemaVersion: number,
+  mutate: (rooms: RoomPlacement[]) => void = () => {}
+) {
+  const rooms: RoomPlacement[] = structuredClone(selectLegacyFloor(project).rooms);
+  mutate(rooms);
+  return { ...project, schemaVersion, floor: { rooms } };
 }
 
 describe("projectSchema", () => {
@@ -164,40 +182,45 @@ describe("projectSchema", () => {
   });
 
   it("rejects walls with missing vertex references", () => {
-    const project = createSampleProject();
-    project.floor.rooms[0].room.walls[0].startVertexId = "missing";
+    const doc = legacyDocument(createSampleProject(), 8, (rooms) => {
+      rooms[0].room.walls[0].startVertexId = "missing";
+    });
 
-    expect(() => parseProject(project)).toThrow(/missing start vertex/);
+    expect(() => migrateProject(doc)).toThrow(/missing start vertex/);
   });
 
   it("rejects rooms whose walls do not form a closed loop", () => {
-    const project = createSampleProject();
-    const room = project.floor.rooms[0].room;
-    // Break the chain: wall 1 no longer starts where wall 0 ends.
-    room.walls[1].startVertexId = room.walls[1].endVertexId;
+    const doc = legacyDocument(createSampleProject(), 8, (rooms) => {
+      const room = rooms[0].room;
+      // Break the chain: wall 1 no longer starts where wall 0 ends.
+      room.walls[1].startVertexId = room.walls[1].endVertexId;
+    });
 
-    expect(() => parseProject(project)).toThrow(/closed loop/);
+    expect(() => migrateProject(doc)).toThrow(/closed loop/);
   });
 
   it("rejects non-zero room rotation until rotation is implemented", () => {
-    const project = createSampleProject();
-    project.floor.rooms[0].rotationDeg = 45;
+    const doc = legacyDocument(createSampleProject(), 8, (rooms) => {
+      rooms[0].rotationDeg = 45;
+    });
 
-    expect(() => parseProject(project)).toThrow(/rotation is not supported/i);
+    expect(() => migrateProject(doc)).toThrow(/rotation is not supported/i);
   });
 
   it("rejects a placement whose roomId disagrees with the embedded room", () => {
-    const project = createSampleProject();
-    project.floor.rooms[0].roomId = "some-other-room";
+    const doc = legacyDocument(createSampleProject(), 8, (rooms) => {
+      rooms[0].roomId = "some-other-room";
+    });
 
-    expect(() => parseProject(project)).toThrow(/contains room/);
+    expect(() => migrateProject(doc)).toThrow(/contains room/);
   });
 
   it("rejects a wall whose roomId disagrees with its containing room", () => {
-    const project = createSampleProject();
-    project.floor.rooms[0].room.walls[0].roomId = "some-other-room";
+    const doc = legacyDocument(createSampleProject(), 8, (rooms) => {
+      rooms[0].room.walls[0].roomId = "some-other-room";
+    });
 
-    expect(() => parseProject(project)).toThrow(/declares roomId/);
+    expect(() => migrateProject(doc)).toThrow(/declares roomId/);
   });
 
   describe("OpeningWallObject", () => {
@@ -547,10 +570,18 @@ describe("migrateProject", () => {
 
   it("reports a readable reason for a same-version document that fails validation", () => {
     const project = createSampleProject();
-    project.floor.rooms[0].room.walls[0].startVertexId = "missing";
+    const invalid = {
+      ...project,
+      floor: {
+        ...project.floor,
+        walls: project.floor.walls.map((wall, index) =>
+          index === 0 ? { ...wall, startVertexId: "missing" } : wall
+        )
+      }
+    };
 
-    expect(() => migrateProject(project)).toThrow(/doesn't match the Sightlines format/);
-    expect(() => migrateProject(project)).toThrow(/missing start vertex/);
+    expect(() => migrateProject(invalid)).toThrow(/doesn't match the Sightlines format/);
+    expect(() => migrateProject(invalid)).toThrow(/missing vertex/);
   });
 
   it("defaults wall objects for older v1 project documents (via migrateProject too)", () => {
@@ -567,7 +598,7 @@ describe("migrateProject", () => {
       ...currentShape,
       schemaVersion: 1,
       floor: {
-        rooms: currentShape.floor.rooms.map((placement) => {
+        rooms: selectLegacyFloor(currentShape).rooms.map((placement) => {
           const { freestandingWalls: _drop, ...room } = placement.room;
           return { ...placement, room };
         })
@@ -578,7 +609,7 @@ describe("migrateProject", () => {
 
     expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(migrated.floorObjects).toEqual([]);
-    expect(migrated.floor.rooms[0].room.freestandingWalls).toEqual([]);
+    expect(selectLegacyFloor(migrated).rooms[0].room.freestandingWalls).toEqual([]);
   });
 
   it("migrates a v2 document forward, adding freestandingWalls and dropping connectsToWallId", () => {
@@ -587,7 +618,7 @@ describe("migrateProject", () => {
       ...sample,
       schemaVersion: 2,
       floor: {
-        rooms: sample.floor.rooms.map((placement) => {
+        rooms: selectLegacyFloor(sample).rooms.map((placement) => {
           const { freestandingWalls: _drop, ...room } = placement.room;
           return { ...placement, room };
         })
@@ -611,7 +642,7 @@ describe("migrateProject", () => {
     const migrated = migrateProject(v2Document);
 
     expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
-    expect(migrated.floor.rooms[0].room.freestandingWalls).toEqual([]);
+    expect(selectLegacyFloor(migrated).rooms[0].room.freestandingWalls).toEqual([]);
     expect(
       (migrated.wallObjects[0] as Record<string, unknown>).connectsToWallId
     ).toBeUndefined();
@@ -619,7 +650,7 @@ describe("migrateProject", () => {
 
   it("migrates a v3 document through the pure version-stamp steps (no cases, no open walls)", () => {
     const sample = createSampleProject();
-    const v3Document = { ...sample, schemaVersion: 3 };
+    const v3Document = legacyDocument(sample, 3);
 
     const migrated = migrateProject(v3Document);
 
@@ -632,7 +663,7 @@ describe("migrateProject", () => {
 
   it("migrates a v4 document forward as a pure version-stamp and leaves walls solid", () => {
     const sample = createSampleProject();
-    const v4Document = { ...sample, schemaVersion: 4 };
+    const v4Document = legacyDocument(sample, 4);
 
     const migrated = migrateProject(v4Document);
 
@@ -642,20 +673,23 @@ describe("migrateProject", () => {
     expect(migrated).toEqual({ ...sample, schemaVersion: CURRENT_SCHEMA_VERSION });
     // Absent means solid — the migration must not stamp `isOpenSide: false`
     // onto every wall, or restored walls would stop round-tripping clean.
-    for (const wall of migrated.floor.rooms[0].room.walls) {
+    for (const wall of selectLegacyFloor(migrated).rooms[0].room.walls) {
       expect(wall.isOpenSide).toBeUndefined();
     }
   });
 
   it("round-trips an open wall and refuses a document from a newer build", () => {
     const sample = createSampleProject();
-    sample.floor.rooms[0].room.walls[0].isOpenSide = true;
+    const document = JSON.parse(JSON.stringify(sample));
+    document.floor.walls[0].isOpenSide = true;
+    const openWallId: string = document.floor.walls[0].id;
 
-    const parsed = parseProject(JSON.parse(JSON.stringify(sample)));
-    expect(parsed.floor.rooms[0].room.walls[0].isOpenSide).toBe(true);
+    const parsed = parseProject(document);
+    const parsedWalls = selectLegacyFloor(parsed).rooms.flatMap((placement) => placement.room.walls);
+    expect(parsedWalls.find((wall) => wall.id === openWallId)?.isOpenSide).toBe(true);
     // The loop invariant is untouched — an open wall is still in the loop.
-    expect(parsed.floor.rooms[0].room.walls).toHaveLength(
-      sample.floor.rooms[0].room.walls.length
+    expect(selectLegacyFloor(parsed).rooms[0].room.walls).toHaveLength(
+      selectLegacyFloor(sample).rooms[0].room.walls.length
     );
 
     // The v5 bump exists for this direction: a build pinned to an older schema
@@ -667,7 +701,7 @@ describe("migrateProject", () => {
 
   it("migrates a v5 document to v6 untouched and refuses a document from a newer build", () => {
     const sample = createSampleProject();
-    const v5Document = { ...sample, schemaVersion: 5 };
+    const v5Document = legacyDocument(sample, 5);
 
     const migrated = migrateProject(v5Document);
 
@@ -685,7 +719,7 @@ describe("migrateProject", () => {
 
   it("migrates a v6 document to v8 untouched and refuses a document from a newer build", () => {
     const sample = createSampleProject();
-    const v6Document = { ...sample, schemaVersion: 6 };
+    const v6Document = legacyDocument(sample, 6);
 
     const migrated = migrateProject(v6Document);
 
@@ -707,7 +741,7 @@ describe("migrateProject", () => {
     const shelf: ShelfWallObject = {
       id: "shelf-1",
       kind: "shelf",
-      wallId: project.floor.rooms[0].room.walls[0].id,
+      wallId: selectLegacyFloor(project).rooms[0].room.walls[0].id,
       xMm: 1500,
       yMm: 1180,
       widthMm: 1200,
@@ -776,7 +810,7 @@ describe("migrateProject", () => {
 
   it("rewrites v7 attached supports and monitor pedestals into floor objects", () => {
     const project = createSampleProject();
-    const wallId = project.floor.rooms[0].room.walls[0].id;
+    const wallId = selectLegacyFloor(project).rooms[0].room.walls[0].id;
 
     // (a) a sculpture on a plinth displaced in the placement's ROTATED local
     //     frame: offset (100, 50) at 90° maps to floor (−50, +100).
@@ -830,8 +864,7 @@ describe("migrateProject", () => {
     };
 
     const v7Document = {
-      ...project,
-      schemaVersion: 7,
+      ...legacyDocument(project, 7),
       floorObjects: [sculpture, monitorDefault, monitorOnFloor],
       wallObjects: [...project.wallObjects, captured]
     };
@@ -840,7 +873,7 @@ describe("migrateProject", () => {
       artworks: [{ id: "art-monitor", title: "Video", displayAs: "monitor" }]
     });
 
-    expect(migrated.schemaVersion).toBe(8);
+    expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
 
     // ORDER: each support is inserted IMMEDIATELY BEFORE the work it carries,
     // so it still draws beneath it.
@@ -918,8 +951,7 @@ describe("migrateProject", () => {
       heightMm: 375
     };
     const migrated = migrateProject({
-      ...project,
-      schemaVersion: 7,
+      ...legacyDocument(project, 7),
       floorObjects: [monitor]
     });
     expect(migrated.floorObjects.map((object) => object.kind)).toEqual(["artwork"]);
@@ -988,6 +1020,146 @@ describe("migrateProject", () => {
     };
 
     expect(() => migrateProject(fromTheFuture)).toThrow(/newer version of Sightlines/);
+  });
+});
+
+describe("schema v9 floor", () => {
+  const sizeOf = { heightMm: 3000, depthMm: 4000, widthMm: 5000 };
+
+  function twoRoomLegacyDocument() {
+    const roomA = createRectangularRoomPlacement({
+      ...sizeOf, name: "Room A", roomId: "room-a", offsetXMm: 0, offsetYMm: 0
+    });
+    const roomB = createRectangularRoomPlacement({
+      ...sizeOf, name: "Room B", roomId: "room-b", offsetXMm: 6000, offsetYMm: 0
+    });
+    const base = createSampleProject();
+    const withPartition = createFreestandingWall(
+      { ...base, floor: floorPlanFromLegacyRooms([roomA, roomB]) },
+      "room-a",
+      { xMm: 1000, yMm: 1000 },
+      { xMm: 3000, yMm: 1000 }
+    );
+    const partition = selectLegacyFloor(withPartition.project).rooms[0].room.freestandingWalls[0]!;
+    const roomAWithPartition: RoomPlacement = {
+      ...roomA,
+      room: { ...roomA.room, freestandingWalls: [partition] }
+    };
+    return {
+      base,
+      partitionId: withPartition.wallId,
+      roomA: roomAWithPartition,
+      roomB,
+      doc: { ...base, schemaVersion: 8, floor: { rooms: [roomAWithPartition, roomB] } }
+    };
+  }
+
+  it("migrates two offset rooms and a partition into one floor-space wall graph", () => {
+    const { partitionId, roomA, roomB, doc } = twoRoomLegacyDocument();
+    const migrated = migrateProject(doc);
+
+    expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+
+    const vertexById = new Map(migrated.floor.vertices.map((vertex) => [vertex.id, vertex]));
+    for (const original of roomB.room.vertices) {
+      expect(vertexById.get(original.id)).toMatchObject({
+        xMm: original.xMm + 6000,
+        yMm: original.yMm
+      });
+    }
+
+    const partitionWall = migrated.floor.walls.find((wall) => wall.id === partitionId);
+    expect(partitionWall).toBeDefined();
+    expect(partitionWall!.startVertexId).toBe(`${partitionId}-start`);
+    expect(partitionWall!.endVertexId).toBe(`${partitionId}-end`);
+
+    const legacy = selectLegacyFloor(migrated).rooms;
+    migrated.floor.rooms.forEach((room, index) => {
+      const polygon = legacy[index]!.room.walls.map((wall) => {
+        const vertex = vertexById.get(wall.startVertexId)!;
+        return { xMm: vertex.xMm, yMm: vertex.yMm };
+      });
+      expect(isPointInPolygon(room.anchor, polygon)).toBe(true);
+    });
+
+    const bakedB: RoomPlacement = {
+      ...roomB,
+      offsetXMm: 0,
+      room: {
+        ...roomB.room,
+        vertices: roomB.room.vertices.map((vertex) => ({ ...vertex, xMm: vertex.xMm + 6000 }))
+      }
+    };
+    expect(legacy).toEqual([roomA, bakedB]);
+  });
+
+  it("rejects a v9 document whose wall references a missing vertex", () => {
+    const project = createSampleProject();
+    const doc = {
+      ...project,
+      floor: {
+        ...project.floor,
+        walls: project.floor.walls.map((wall, index) =>
+          index === 0 ? { ...wall, startVertexId: "missing" } : wall
+        )
+      }
+    };
+
+    expect(() => parseProject(doc)).toThrow(/missing vertex/);
+  });
+
+  it("rejects a v9 document with two walls sharing one id", () => {
+    const project = createSampleProject();
+    const doc = {
+      ...project,
+      floor: {
+        ...project.floor,
+        walls: project.floor.walls.map((wall, index) =>
+          index === 1 ? { ...wall, id: project.floor.walls[0]!.id } : wall
+        )
+      }
+    };
+
+    expect(() => parseProject(doc)).toThrow(/Duplicate wall id/);
+  });
+
+  it("migrates a clockwise room, keeping wall ids, order, names and vertex ids", () => {
+    const placement = createRectangularRoomPlacement({
+      ...sizeOf, name: "Room A", roomId: "room-cw", offsetXMm: 0, offsetYMm: 0
+    });
+    const clockwiseWalls = [...placement.room.walls].reverse().map((wall) => ({
+      ...wall,
+      startVertexId: wall.endVertexId,
+      endVertexId: wall.startVertexId
+    }));
+    const clockwise: RoomPlacement = {
+      ...placement,
+      room: { ...placement.room, walls: clockwiseWalls }
+    };
+    const doc = { ...createSampleProject(), schemaVersion: 8, floor: { rooms: [clockwise] } };
+
+    const migrated = migrateProject(doc);
+    const walls = selectLegacyFloor(migrated).rooms[0]!.room.walls;
+
+    const pick = (list: typeof walls) =>
+      list.map((wall) => [wall.id, wall.name, wall.startVertexId, wall.endVertexId]);
+    expect(pick(walls)).toEqual(pick(clockwiseWalls));
+  });
+
+  it("rejects a v9 document whose room anchor is far outside its walls", () => {
+    const { doc } = twoRoomLegacyDocument();
+    const migrated = migrateProject(doc);
+    const invalid = {
+      ...migrated,
+      floor: {
+        ...migrated.floor,
+        rooms: migrated.floor.rooms.map((room, index) =>
+          index === 0 ? { ...room, anchor: { xMm: -99999, yMm: -99999 } } : room
+        )
+      }
+    };
+
+    expect(() => parseProject(invalid)).toThrow(/legacy-representable/);
   });
 });
 

@@ -18,6 +18,7 @@ import type {
 import { useAppStore } from "../../store";
 import { TooltipProvider } from "../ui/tooltip";
 import { ElevationView } from "./ElevationView";
+import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 class MockResizeObserver {
   constructor(private callback: ResizeObserverCallback) {}
@@ -74,8 +75,8 @@ function setup(
   } = {}
 ) {
   const project = createSampleProject();
-  const wall = getWallsWithGeometry(project.floor.rooms[0]!.room)[0]!;
-  const placement = project.floor.rooms[0]!;
+  const wall = getWallsWithGeometry(selectLegacyFloor(project).rooms[0]!.room)[0]!;
+  const placement = selectLegacyFloor(project).rooms[0]!;
   const midXMm = (wall.start.xMm + wall.end.xMm) / 2 + placement.offsetXMm;
   const midYMm = (wall.start.yMm + wall.end.yMm) / 2 + placement.offsetYMm;
   const floorObject: ArtworkFloorObject = {
@@ -181,7 +182,7 @@ describe("ElevationView — floor-support ghosts", () => {
     // bottom edge 1000mm up should measure 400mm down to the glass — not 475mm
     // to the cabinet's top, which is what ignoring the bonnet would print.
     const project = createSampleProject();
-    const wall = getWallsWithGeometry(project.floor.rooms[0]!.room)[0]!;
+    const wall = getWallsWithGeometry(selectLegacyFloor(project).rooms[0]!.room)[0]!;
     const hung: ArtworkWallObject = {
       id: "wobj-hung",
       kind: "artwork",

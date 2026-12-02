@@ -27,6 +27,7 @@ import type {
   RoomPlacement,
   WallObject
 } from "../project";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Pure derivation: Project -> the static plan-view drawing, as plain-data
 // primitives (the scene3d.ts idea applied to the 2D plan). PlanView maps
@@ -261,7 +262,7 @@ export function buildPlanScene(project: Project, options: PlanSceneOptions = {})
   const { artworksById } = options;
   const minDepthMm = options.minWallObjectDepthMm ?? 0;
 
-  const rooms: PlanSceneRoom[] = project.floor.rooms.map((placement) => ({
+  const rooms: PlanSceneRoom[] = selectLegacyFloor(project).rooms.map((placement) => ({
     placement,
     roomId: placement.roomId,
     polygonMm: placement.room.vertices.map((vertex) => ({
@@ -298,7 +299,7 @@ export function buildPlanScene(project: Project, options: PlanSceneOptions = {})
     })
   }));
 
-  const partitions: PlanScenePartition[] = getFloorPartitions(project.floor).map((partition) => ({
+  const partitions: PlanScenePartition[] = getFloorPartitions(selectLegacyFloor(project)).map((partition) => ({
     partition,
     rect: segmentPlanRect(partition.startMm, partition.endMm, partition.thicknessMm)
   }));

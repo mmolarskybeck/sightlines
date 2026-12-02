@@ -12,6 +12,7 @@ import {
 } from "./dragResize";
 import { resizeWallPreservingAngles } from "./editRoom";
 import { getWallsWithGeometry } from "./walls";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 describe("computeDraggedLengthMm", () => {
   it("adds the axis-projected delta to the starting length", () => {
@@ -92,8 +93,10 @@ describe("getMovingWallEdgeWorldPointMm", () => {
 
   it("adds the room placement's offset for a room not anchored at the floor origin", () => {
     const project = createSampleProject();
-    project.floor.rooms[0].offsetXMm = feetToMm(10);
-    project.floor.rooms[0].offsetYMm = feetToMm(5);
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    rooms[0].offsetXMm = feetToMm(10);
+    rooms[0].offsetYMm = feetToMm(5);
+    project.floor = floorPlanFromLegacyRooms(rooms);
 
     expect(getMovingWallEdgeWorldPointMm(project, "wall-north")).toEqual({
       xMm: feetToMm(38),
@@ -103,8 +106,10 @@ describe("getMovingWallEdgeWorldPointMm", () => {
 
   it("returns the resized wall's START vertex for an end-anchored resize", () => {
     const project = createSampleProject();
-    project.floor.rooms[0].offsetXMm = feetToMm(10);
-    project.floor.rooms[0].offsetYMm = feetToMm(5);
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    rooms[0].offsetXMm = feetToMm(10);
+    rooms[0].offsetYMm = feetToMm(5);
+    project.floor = floorPlanFromLegacyRooms(rooms);
 
     // wall-north runs v-nw (0,0) → v-ne (28',0); anchoring the end pins v-ne
     // and moves v-nw, so the start vertex (plus placement offset) is the point.
@@ -232,7 +237,7 @@ describe("edge-snapped resize drag (grab-offset regression)", () => {
     expect(previewLengthMm).toBeCloseTo(targetEdgeXMm);
 
     const result = resizeWallPreservingAngles(project, wallId, previewLengthMm);
-    const resizedNorthWall = getWallsWithGeometry(result.project.floor.rooms[0].room).find(
+    const resizedNorthWall = getWallsWithGeometry(selectLegacyFloor(result.project).rooms[0].room).find(
       (wall) => wall.id === wallId
     );
 

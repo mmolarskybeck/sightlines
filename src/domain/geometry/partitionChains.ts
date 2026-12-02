@@ -10,6 +10,7 @@ import {
 } from "./partitionSpacing";
 import type { Point } from "./polygon";
 import type { FreestandingWall, Project } from "../project";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 export function midpointOf(a: Point, b: Point): Point {
   return { xMm: (a.xMm + b.xMm) / 2, yMm: (a.yMm + b.yMm) / 2 };
@@ -53,7 +54,7 @@ export function computePartitionChainsFloor(args: {
     partitionDrag,
     selectedFreestandingWallId
   } = args;
-  const rooms = project.floor.rooms;
+  const rooms = selectLegacyFloor(project).rooms;
 
   // Resolves the room a not-yet-committed partition segment sits in (by its
   // midpoint) and hand-builds the synthetic FreestandingWall the chain

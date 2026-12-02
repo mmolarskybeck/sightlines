@@ -3,6 +3,7 @@ import { createSampleProject } from "../sample/sampleProject";
 import { feetToMm } from "../units/length";
 import { getWallsWithGeometry, isRectangleRoom } from "./walls";
 import { resizeWallPreservingAngles } from "./editRoom";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 describe("resizeWallPreservingAngles", () => {
   it("resizes a four-wall room without skewing adjacent walls", () => {
@@ -12,7 +13,7 @@ describe("resizeWallPreservingAngles", () => {
       "wall-north",
       feetToMm(30)
     );
-    const walls = getWallsWithGeometry(result.project.floor.rooms[0].room);
+    const walls = getWallsWithGeometry(selectLegacyFloor(result.project).rooms[0].room);
     const northWall = walls.find((wall) => wall.id === "wall-north");
     const eastWall = walls.find((wall) => wall.id === "wall-east");
     const southWall = walls.find((wall) => wall.id === "wall-south");
@@ -28,10 +29,12 @@ describe("resizeWallPreservingAngles", () => {
   it("refuses a skewed four-wall room instead of silently squaring it", () => {
     // Regression: deliberate skewed quads must not be rectified into rectangles.
     const project = createSampleProject();
-    project.floor.rooms[0].room.vertices = project.floor.rooms[0].room.vertices.map(
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    rooms[0].room.vertices = rooms[0].room.vertices.map(
       (vertex) =>
         vertex.id === "v-se" ? { ...vertex, xMm: feetToMm(29) } : vertex
     );
+    project.floor = floorPlanFromLegacyRooms(rooms);
 
     expect(() =>
       resizeWallPreservingAngles(project, "wall-north", feetToMm(30))
@@ -46,11 +49,11 @@ describe("resizeWallPreservingAngles", () => {
       feetToMm(30)
     );
 
-    expect(project.floor.rooms[0].room.vertices).not.toBe(
-      result.project.floor.rooms[0].room.vertices
+    expect(selectLegacyFloor(project).rooms[0].room.vertices).not.toBe(
+      selectLegacyFloor(result.project).rooms[0].room.vertices
     );
     expect(
-      project.floor.rooms[0].room.vertices.find((vertex) => vertex.id === "v-ne")
+      selectLegacyFloor(project).rooms[0].room.vertices.find((vertex) => vertex.id === "v-ne")
         ?.xMm
     ).toBeCloseTo(feetToMm(28));
   });
@@ -67,7 +70,7 @@ describe("resizeWallPreservingAngles", () => {
       "end"
     );
 
-    const walls = getWallsWithGeometry(result.project.floor.rooms[0].room);
+    const walls = getWallsWithGeometry(selectLegacyFloor(result.project).rooms[0].room);
     const northWall = walls.find((wall) => wall.id === "wall-north");
     expect(northWall?.lengthMm).toBeCloseTo(feetToMm(30));
     expect(result.anchorVertexId).toBe("v-ne");
@@ -79,8 +82,8 @@ describe("resizeWallPreservingAngles", () => {
       worldStartBefore.xMm - feetToMm(2)
     );
     // End anchoring moves room-local geometry without changing placement offset.
-    expect(result.project.floor.rooms[0].offsetXMm).toBe(0);
-    expect(result.project.floor.rooms[0].offsetYMm).toBe(0);
+    expect(selectLegacyFloor(result.project).rooms[0].offsetXMm).toBe(0);
+    expect(selectLegacyFloor(result.project).rooms[0].offsetYMm).toBe(0);
   });
 
   it("anchor \"end\" holds a depth wall's end vertex fixed in world space too", () => {
@@ -95,7 +98,7 @@ describe("resizeWallPreservingAngles", () => {
       "end"
     );
 
-    const walls = getWallsWithGeometry(result.project.floor.rooms[0].room);
+    const walls = getWallsWithGeometry(selectLegacyFloor(result.project).rooms[0].room);
     const eastWall = walls.find((wall) => wall.id === "wall-east");
     expect(eastWall?.lengthMm).toBeCloseTo(feetToMm(20));
     expect(result.anchorVertexId).toBe("v-se");
@@ -119,8 +122,8 @@ describe("resizeWallPreservingAngles", () => {
     const defaulted = resizeWallPreservingAngles(project, "wall-north", feetToMm(30));
 
     expect(explicit.anchorVertexId).toBe("v-nw");
-    expect(explicit.project.floor.rooms[0].offsetXMm).toBe(0);
-    expect(explicit.project.floor.rooms[0].offsetYMm).toBe(0);
+    expect(selectLegacyFloor(explicit.project).rooms[0].offsetXMm).toBe(0);
+    expect(selectLegacyFloor(explicit.project).rooms[0].offsetYMm).toBe(0);
     expect(explicit.project).toEqual(defaulted.project);
   });
 
@@ -134,9 +137,10 @@ describe("resizeWallPreservingAngles", () => {
 
   it("rejects numeric resize on a non-rectangular room instead of skewing it", () => {
     const project = createSampleProject();
-    const room = project.floor.rooms[0].room;
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    const room = rooms[0].room;
     // Convert the sample into a schema-valid triangle.
-    project.floor.rooms[0].room = {
+    rooms[0].room = {
       ...room,
       vertices: room.vertices.filter((vertex) => vertex.id !== "v-sw"),
       walls: [
@@ -145,6 +149,7 @@ describe("resizeWallPreservingAngles", () => {
         { ...room.walls[2], endVertexId: "v-nw" }
       ]
     };
+    project.floor = floorPlanFromLegacyRooms(rooms);
 
     expect(() => resizeWallPreservingAngles(project, "wall-north", feetToMm(30))).toThrow(
       /only supports rectangular rooms/
@@ -158,7 +163,7 @@ describe("rectangle resize characterization (pipeline-merge gate)", () => {
     const project = createSampleProject();
     const result = resizeWallPreservingAngles(project, "wall-north", feetToMm(30));
 
-    expect(isRectangleRoom(result.project.floor.rooms[0].room)).toBe(true);
+    expect(isRectangleRoom(selectLegacyFloor(result.project).rooms[0].room)).toBe(true);
   });
 
   it("resizing a depth wall (east) changes exactly the two depth walls' lengths, leaves the width walls' lengths unchanged, and keeps all four corners square", () => {
@@ -168,9 +173,9 @@ describe("rectangle resize characterization (pipeline-merge gate)", () => {
     expect(result.changedWallIds.slice().sort()).toEqual(
       ["wall-east", "wall-west"].sort()
     );
-    expect(isRectangleRoom(result.project.floor.rooms[0].room)).toBe(true);
+    expect(isRectangleRoom(selectLegacyFloor(result.project).rooms[0].room)).toBe(true);
 
-    const walls = getWallsWithGeometry(result.project.floor.rooms[0].room);
+    const walls = getWallsWithGeometry(selectLegacyFloor(result.project).rooms[0].room);
     const north = walls.find((wall) => wall.id === "wall-north");
     const east = walls.find((wall) => wall.id === "wall-east");
     const south = walls.find((wall) => wall.id === "wall-south");
@@ -188,7 +193,7 @@ function worldVertex(
   project: ReturnType<typeof createSampleProject>,
   vertexId: string
 ): { xMm: number; yMm: number } {
-  const placement = project.floor.rooms[0];
+  const placement = selectLegacyFloor(project).rooms[0];
   const vertex = placement.room.vertices.find((candidate) => candidate.id === vertexId)!;
   return {
     xMm: vertex.xMm + placement.offsetXMm,

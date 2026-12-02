@@ -83,6 +83,7 @@ import {
   drawElevationDimensions,
   drawPlanSceneDimensions
 } from "./pdf/dimensionLines";
+import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 export type RenderSavedView = (
   view: SavedView,
@@ -354,7 +355,7 @@ export async function createDocumentPdf(
         // neighbor gaps, from the same shared engine (via derivePlanSceneGaps).
         // Wall lengths sit OUTSIDE the room; these sit INSIDE, so the two layers
         // stay legible together. Same `unit` threads through both.
-        const roomWalls = getFloorWalls(input.project.floor).filter(
+        const roomWalls = getFloorWalls(selectLegacyFloor(input.project)).filter(
           (wall) => wall.roomId === manifestPage.roomId
         );
         const planGaps = derivePlanSceneGaps({
@@ -374,7 +375,7 @@ export async function createDocumentPdf(
           // derivation (same pair the elevation page applies), so a partition
           // near a wall splits that wall's spacing chain here exactly as it
           // does on the elevation and in the app's plan view.
-          partitions: getFloorPartitions(input.project.floor)
+          partitions: getFloorPartitions(selectLegacyFloor(input.project))
         });
         drawPlanSceneDimensions(
           page,
@@ -394,7 +395,7 @@ export async function createDocumentPdf(
     }
 
     if (manifestPage.kind === "elevation") {
-      const placement = input.project.floor.rooms.find(
+      const placement = selectLegacyFloor(input.project).rooms.find(
         (candidate) => candidate.roomId === manifestPage.roomId
       );
       const wall = placement
@@ -436,7 +437,7 @@ export async function createDocumentPdf(
       // IS a partition face, its own partition is dropped so it can't project
       // its thickness onto itself. Same two gates the canvas applies.
       const elevationPartitions = selectElevationPartitions(
-        getFloorPartitions(input.project.floor),
+        getFloorPartitions(selectLegacyFloor(input.project)),
         { roomId: manifestPage.roomId, wallId: wall.id }
       );
       const scene = buildElevationScene(input.project.wallObjects, {

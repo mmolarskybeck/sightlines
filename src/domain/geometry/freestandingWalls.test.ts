@@ -21,6 +21,7 @@ import {
 import { getFloorWalls, findNearestWall } from "./planObjects";
 import { getPartitionClearances } from "./partitionSpacing";
 import type { FreestandingWall, Project, Room } from "../project";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 function roomWithPartition(partition?: Partial<FreestandingWall>): {
   project: Project;
@@ -66,7 +67,7 @@ function roomWithPartition(partition?: Partial<FreestandingWall>): {
     floorObjects: [],
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
-    floor: { rooms: [{ ...placement, room }] }
+    floor: floorPlanFromLegacyRooms([{ ...placement, room }])
   };
   return { project, room };
 }
@@ -124,7 +125,7 @@ describe("getFreestandingFaces", () => {
 
   it("face B's panel-local x mirrors face A's (measured from the physical end)", () => {
     const { project } = roomWithPartition({});
-    const floorWalls = getFloorWalls(project.floor);
+    const floorWalls = getFloorWalls(selectLegacyFloor(project));
     const faceA = floorWalls.find((w) => w.id === "room-1-partition-1#a")!;
     const faceB = floorWalls.find((w) => w.id === "room-1-partition-1#b")!;
 
@@ -135,10 +136,10 @@ describe("getFreestandingFaces", () => {
     // but the mirror relationship holds regardless of which.
     expect(nearestFace).not.toBeNull();
 
-    const projectOntoA = getFloorWalls(project.floor)
+    const projectOntoA = getFloorWalls(selectLegacyFloor(project))
       .filter((w) => w.id === "room-1-partition-1#a")
       .map((w) => findNearestWall(pointFloorMm, [w], 1000)!.xAlongMm)[0];
-    const projectOntoB = getFloorWalls(project.floor)
+    const projectOntoB = getFloorWalls(selectLegacyFloor(project))
       .filter((w) => w.id === "room-1-partition-1#b")
       .map((w) => findNearestWall(pointFloorMm, [w], 1000)!.xAlongMm)[0];
 
@@ -214,15 +215,13 @@ describe("getFloorPartitions", () => {
       floorObjects: [],
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
-      floor: {
-        rooms: [
+      floor: floorPlanFromLegacyRooms([
           { ...placementA, room: roomA },
           { ...placementB, room: roomB }
-        ]
-      }
+        ])
     };
 
-    const partitions = getFloorPartitions(project.floor);
+    const partitions = getFloorPartitions(selectLegacyFloor(project));
     expect(partitions).toHaveLength(2);
 
     const partitionA = partitions.find((p) => p.wallId === "room-a-partition-1")!;
@@ -249,7 +248,7 @@ describe("operations", () => {
       { xMm: 1000, yMm: 1000 },
       { xMm: 2000, yMm: 1000 }
     );
-    const partition = result.project.floor.rooms[0].room.freestandingWalls[0];
+    const partition = selectLegacyFloor(result.project).rooms[0].room.freestandingWalls[0];
     expect(partition.id).toBe("room-1-partition-1");
     expect(partition.thicknessMm).toBe(304.8);
     expect(partition.heightMm).toBe(3000);
@@ -266,7 +265,7 @@ describe("operations", () => {
   it("moveFreestandingWall translates both endpoints and reports both face ids", () => {
     const { project } = roomWithPartition({});
     const result = moveFreestandingWall(project, "room-1-partition-1", { xMm: 100, yMm: 200 });
-    const partition = result.project.floor.rooms[0].room.freestandingWalls[0];
+    const partition = selectLegacyFloor(result.project).rooms[0].room.freestandingWalls[0];
     expect(partition.startXMm).toBe(1100);
     expect(partition.startYMm).toBe(1700);
     expect(partition.endXMm).toBe(3100);
@@ -279,7 +278,7 @@ describe("operations", () => {
       xMm: 3000,
       yMm: 2500
     });
-    const partition = result.project.floor.rooms[0].room.freestandingWalls[0];
+    const partition = selectLegacyFloor(result.project).rooms[0].room.freestandingWalls[0];
     expect(partition.endYMm).toBe(2500);
     expect(partition.startYMm).toBe(1500);
   });
@@ -287,7 +286,7 @@ describe("operations", () => {
   it("rotateFreestandingWall rotates about the midpoint to an absolute angle", () => {
     const { project } = roomWithPartition({});
     const result = rotateFreestandingWall(project, "room-1-partition-1", 90);
-    const partition = result.project.floor.rooms[0].room.freestandingWalls[0];
+    const partition = selectLegacyFloor(result.project).rooms[0].room.freestandingWalls[0];
     // Midpoint (2000, 1500), half-length 1000 → vertical segment.
     expect(partition.startXMm).toBeCloseTo(2000);
     expect(partition.startYMm).toBeCloseTo(500);
@@ -298,12 +297,12 @@ describe("operations", () => {
   it("setFreestandingLength honors the anchor", () => {
     const { project } = roomWithPartition({});
     const fromStart = setFreestandingLength(project, "room-1-partition-1", 1000, "start");
-    const p1 = fromStart.project.floor.rooms[0].room.freestandingWalls[0];
+    const p1 = selectLegacyFloor(fromStart.project).rooms[0].room.freestandingWalls[0];
     expect(p1.startXMm).toBe(1000); // start pinned
     expect(p1.endXMm).toBeCloseTo(2000);
 
     const fromEnd = setFreestandingLength(project, "room-1-partition-1", 1000, "end");
-    const p2 = fromEnd.project.floor.rooms[0].room.freestandingWalls[0];
+    const p2 = selectLegacyFloor(fromEnd.project).rooms[0].room.freestandingWalls[0];
     expect(p2.endXMm).toBe(3000); // end pinned
     expect(p2.startXMm).toBeCloseTo(2000);
   });
@@ -311,7 +310,7 @@ describe("operations", () => {
   it("setFreestandingThickness widens both faces symmetrically", () => {
     const { project } = roomWithPartition({});
     const result = setFreestandingThickness(project, "room-1-partition-1", 300);
-    const room = result.project.floor.rooms[0].room;
+    const room = selectLegacyFloor(result.project).rooms[0].room;
     const [faceA, faceB] = getFreestandingFaces(room);
     expect(faceA.start.yMm).toBeCloseTo(1650); // +150
     expect(faceB.start.yMm).toBeCloseTo(1350); // -150
@@ -323,7 +322,7 @@ describe("operations", () => {
       xMm: 1500,
       yMm: 800
     });
-    const walls = result.project.floor.rooms[0].room.freestandingWalls;
+    const walls = selectLegacyFloor(result.project).rooms[0].room.freestandingWalls;
     const copy = walls.find((wall) => wall.id === result.wallId)!;
     expect(result.wallId).not.toBe("room-1-partition-1");
     expect(copy.roomId).toBe("room-1");
@@ -349,16 +348,16 @@ describe("operations", () => {
     });
     const twoRoomProject: Project = {
       ...project,
-      floor: { rooms: [...project.floor.rooms, second] }
+      floor: floorPlanFromLegacyRooms([...selectLegacyFloor(project).rooms, second])
     };
     const result = duplicateFreestandingWallEdit(twoRoomProject, "room-1-partition-1", {
       xMm: 7000,
       yMm: 2500
     });
-    const copy = result.project.floor.rooms[1].room.freestandingWalls[0];
+    const copy = selectLegacyFloor(result.project).rooms[1].room.freestandingWalls[0];
     expect(copy.roomId).toBe("room-2");
-    expect((copy.startXMm + copy.endXMm) / 2).toBeCloseTo(2000);
-    expect((copy.startYMm + copy.endYMm) / 2).toBeCloseTo(1500);
+    expect((copy.startXMm + copy.endXMm) / 2).toBeCloseTo(7000);
+    expect((copy.startYMm + copy.endYMm) / 2).toBeCloseTo(2500);
   });
 
   it("rejects a duplicate drop outside every room", () => {
@@ -381,9 +380,9 @@ describe("setFreestandingClearanceEdit", () => {
       "normal-plus",
       1000
     );
-    const moved = result.project.floor.rooms[0].room.freestandingWalls[0];
+    const moved = selectLegacyFloor(result.project).rooms[0].room.freestandingWalls[0];
     expect(moved.startYMm).toBeCloseTo(1950);
-    const clearances = getPartitionClearances(result.project.floor.rooms[0].room, moved);
+    const clearances = getPartitionClearances(selectLegacyFloor(result.project).rooms[0].room, moved);
     expect(clearances.normal.plus.hit?.distanceMm).toBeCloseTo(1000);
     expect(clearances.normal.minus.hit?.distanceMm).toBeCloseTo(1900);
   });
@@ -396,7 +395,7 @@ describe("setFreestandingClearanceEdit", () => {
       "span-plus",
       500
     );
-    const moved = result.project.floor.rooms[0].room.freestandingWalls[0];
+    const moved = selectLegacyFloor(result.project).rooms[0].room.freestandingWalls[0];
     expect(moved.startXMm).toBeCloseTo(1500);
     expect(moved.endXMm).toBeCloseTo(3500);
     expect(getFreestandingLengthMm(moved)).toBeCloseTo(2000);
@@ -419,7 +418,7 @@ describe("setFreestandingClearanceEdit", () => {
       endXMm: 2500,
       endYMm: 2000
     });
-    const room = project.floor.rooms[0].room;
+    const room = selectLegacyFloor(project).rooms[0].room;
     const before = getPartitionClearances(room, room.freestandingWalls[0]);
     const target = (before.normal.plus.hit?.distanceMm ?? 0) - 100;
     const result = setFreestandingClearanceEdit(
@@ -428,7 +427,7 @@ describe("setFreestandingClearanceEdit", () => {
       "normal-plus",
       target
     );
-    const moved = result.project.floor.rooms[0].room.freestandingWalls[0];
+    const moved = selectLegacyFloor(result.project).rooms[0].room.freestandingWalls[0];
     expect(moved.startXMm).toBeCloseTo(1500 - 100 / Math.sqrt(2));
     expect(moved.startYMm).toBeCloseTo(1000 + 100 / Math.sqrt(2));
     expect(getFreestandingLengthMm(moved)).toBeCloseTo(Math.sqrt(2) * 1000);
@@ -437,7 +436,7 @@ describe("setFreestandingClearanceEdit", () => {
 
 describe("centerFreestandingWallBetweenWalls", () => {
   function findPartition(project: Project, wallId: string): FreestandingWall {
-    const wall = project.floor.rooms
+    const wall = selectLegacyFloor(project).rooms
       .flatMap((placement) => placement.room.freestandingWalls)
       .find((candidate) => candidate.id === wallId);
     if (!wall) throw new Error("partition missing");
@@ -476,11 +475,10 @@ describe("centerFreestandingWallBetweenWalls", () => {
     // equalizes the two FACE gaps: +y face → wall 3000, −y face → sibling near
     // face 550, solving to a midpoint of y=1775 (face gaps 1175 each).
     const { project } = roomWithPartition({ startYMm: 1000, endYMm: 1000 });
-    const base = project.floor.rooms[0];
+    const base = selectLegacyFloor(project).rooms[0];
     const withSibling: Project = {
       ...project,
-      floor: {
-        rooms: [
+      floor: floorPlanFromLegacyRooms([
           {
             ...base,
             room: {
@@ -501,8 +499,7 @@ describe("centerFreestandingWallBetweenWalls", () => {
               ]
             }
           }
-        ]
-      }
+        ])
     };
     const result = centerFreestandingWallBetweenWalls(
       withSibling,

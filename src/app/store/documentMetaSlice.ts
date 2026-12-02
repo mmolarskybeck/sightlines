@@ -9,6 +9,7 @@ import type {
 import { resolveSavedViewRoomId } from "../../domain/savedViews";
 import type { AppState, EditExtras } from "../store";
 import { NO_SELECTION, selectionWrite } from "./selectionSlice";
+import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 export type DocumentMetaSliceActions = {
   addReferenceMeasurement: (
@@ -104,7 +105,7 @@ export function createDocumentMetaSlice(
         id: newId(),
         ordinal,
         title: `Saved view ${ordinal}`,
-        roomId: resolveSavedViewRoomId(pose, project.floor.rooms),
+        roomId: resolveSavedViewRoomId(pose, selectLegacyFloor(project).rooms),
         pose,
         createdAt: new Date().toISOString()
       };

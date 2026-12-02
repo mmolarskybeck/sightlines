@@ -9,6 +9,7 @@ import type {
   RoomPlacement,
   WallObject
 } from "../project";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 const PARTITION: FreestandingWall = {
   id: "room-1-partition-1",
@@ -88,7 +89,7 @@ function buildProject({
     floorObjects,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
-    floor: { rooms: [room("room-1", "East Gallery", 0, [PARTITION]), room("room-2", "West Gallery", 8000)] }
+    floor: floorPlanFromLegacyRooms([room("room-1", "East Gallery", 0, [PARTITION]), room("room-2", "West Gallery", 8000)])
   };
 }
 
@@ -148,7 +149,7 @@ describe("deleteRoomFromProject", () => {
 
     const { project: next, removedObjectIds } = deleteRoomFromProject(project, "room-1");
 
-    expect(next.floor.rooms.map((placement) => placement.roomId)).toEqual(["room-2"]);
+    expect(selectLegacyFloor(next).rooms.map((placement) => placement.roomId)).toEqual(["room-2"]);
     expect(next.wallObjects.map((wallObject) => wallObject.id)).toEqual(["survivor"]);
     expect([...removedObjectIds].sort()).toEqual(["a1", "faceObj"]);
     // Floor objects are deliberately untouched by the cascade.

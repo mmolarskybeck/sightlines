@@ -243,6 +243,14 @@ async function selectRoom(page: Page, index: number) {
   return rooms.nth(index);
 }
 
+// The app stores the floor as schema v9 (one floor-space vertex list) whatever
+// shape the spec seeded, so a room's position is its smallest vertex x.
+function storedRoomMinXMm(project: StoredProject, roomId: string): number {
+  const floor = project.floor as unknown as { vertices: { id: string; xMm: number }[] };
+  const xs = floor.vertices.filter((v) => v.id.startsWith(`${roomId}-v-`)).map((v) => v.xMm);
+  return Math.round(Math.min(...xs));
+}
+
 function storedDoors(project: StoredProject) {
   return project.wallObjects.map((object) => ({
     id: object.id,
@@ -375,7 +383,7 @@ test.describe("shared openings", () => {
       .poll(async () => {
         const stored = await readStoredProject(page, project.id);
         return {
-          offsetXMm: Math.round(stored.floor.rooms[1].offsetXMm),
+          offsetXMm: storedRoomMinXMm(stored, "gallery-2"),
           doors: storedDoors(stored)
         };
       })
@@ -397,7 +405,7 @@ test.describe("shared openings", () => {
       .poll(async () => {
         const stored = await readStoredProject(page, project.id);
         return {
-          offsetXMm: Math.round(stored.floor.rooms[1].offsetXMm),
+          offsetXMm: storedRoomMinXMm(stored, "gallery-2"),
           doors: storedDoors(stored)
         };
       })

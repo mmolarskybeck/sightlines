@@ -2,6 +2,7 @@ import { getRoomPlaceableWalls } from "../geometry/placeableWalls";
 import type { DisplayUnit, Project, SavedView } from "../project";
 import { isDegeneratePose } from "../savedViews";
 import { unitSystemFromDisplayUnit } from "../units/unitSystem";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // The units a PDF dimension may print in. Millimetres are export-only (not part
 // of the app's DisplayUnit), so this widens DisplayUnit with "mm".
@@ -211,9 +212,9 @@ export function reconcileDocumentExportPreferences(
 } {
   const source = sanitizeDocumentExportPreferences(stored);
   const roomCount = project.floor.rooms.length;
-  const currentRoomIds = new Set(project.floor.rooms.map((placement) => placement.roomId));
+  const currentRoomIds = new Set(selectLegacyFloor(project).rooms.map((placement) => placement.roomId));
   const currentWallIds = new Set(
-    project.floor.rooms.flatMap((placement) =>
+    selectLegacyFloor(project).rooms.flatMap((placement) =>
       getRoomPlaceableWalls(placement.room).map((wall) => wall.id)
     )
   );
@@ -229,7 +230,7 @@ export function reconcileDocumentExportPreferences(
     Object.entries(source.savedViews).filter(([id]) => currentSavedViewIds.has(id))
   );
 
-  const rooms: DocumentRoomChoice[] = project.floor.rooms.map((placement) => {
+  const rooms: DocumentRoomChoice[] = selectLegacyFloor(project).rooms.map((placement) => {
     const walls = getRoomPlaceableWalls(placement.room).map((wall) => {
       const isOpenSide = wall.isOpenSide === true;
       const hasWork =

@@ -19,6 +19,7 @@ import { pluralize } from "../shared/pluralize";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 // The left workspace pane when the rail's Rooms & Walls selector is active —
 // the room/wall inventory that used to live atop the right panel. Same idioms
@@ -84,7 +85,7 @@ export function RoomsPanel({
             No rooms yet. Draw one, or skip straight to the checklist.
           </p>
         ) : null}
-        {project.floor.rooms.map((placement) => {
+        {selectLegacyFloor(project).rooms.map((placement) => {
           const roomWalls = getWallsWithGeometry(placement.room);
           const rectangleDimensions = getRectangleRoomDimensions(placement.room);
           const isEditing = editingRoomId === placement.roomId;

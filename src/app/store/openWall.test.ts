@@ -5,6 +5,7 @@ import { isWallOpen } from "../../domain/geometry/wallCascade";
 import { createTestAppStore } from "../../test/testAppStore";
 import { createAppStore } from "../store";
 import { NO_SELECTION } from "./selectionSlice";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 // Two abutting rooms: room-a's east wall and room-b's west wall are a
 // coincident twin pair that fully covers both walls.
@@ -46,7 +47,7 @@ describe("openWall / restoreWall", () => {
         })
       );
     }
-    const next: Project = { ...base, wallObjects: [], floorObjects: [], floor: { rooms } };
+    const next: Project = { ...base, wallObjects: [], floorObjects: [], floor: floorPlanFromLegacyRooms(rooms) };
     store.setState({ project: next });
   }
 
@@ -136,7 +137,7 @@ describe("openWall / restoreWall", () => {
     const after = store.getState().project!;
     expect(isWallOpen(after, B_WEST)).toBe(true);
 
-    const roomA = after.floor.rooms.find((r) => r.roomId === "room-a")!.room;
+    const roomA = selectLegacyFloor(after).rooms.find((r) => r.roomId === "room-a")!.room;
     // The long east wall became two: one open segment, one still solid.
     expect(roomA.walls).toHaveLength(5);
     expect(roomA.walls.filter((w) => w.isOpenSide === true)).toHaveLength(1);
@@ -146,7 +147,7 @@ describe("openWall / restoreWall", () => {
 
     await store.getState().undo();
     const undone = store.getState().project!;
-    expect(undone.floor.rooms.find((r) => r.roomId === "room-a")!.room.walls).toHaveLength(4);
+    expect(selectLegacyFloor(undone).rooms.find((r) => r.roomId === "room-a")!.room.walls).toHaveLength(4);
     expect(isWallOpen(undone, B_WEST)).toBe(false);
   });
 
@@ -159,7 +160,7 @@ describe("openWall / restoreWall", () => {
     const after = store.getState().project!;
     expect(isWallOpen(after, A_EAST)).toBe(true);
     expect(isWallOpen(after, B_WEST)).toBe(true);
-    expect(after.floor.rooms.find((r) => r.roomId === "room-a")!.room.walls).toHaveLength(4);
+    expect(selectLegacyFloor(after).rooms.find((r) => r.roomId === "room-a")!.room.walls).toHaveLength(4);
   });
 
   it("is inert on an already-open wall", async () => {
@@ -227,8 +228,7 @@ describe("open walls refuse every placement and re-anchor path", () => {
         ...base,
         wallObjects: [],
         floorObjects: [],
-        floor: {
-          rooms: [
+        floor: floorPlanFromLegacyRooms([
             createRectangularRoomPlacement({
               roomId: "room-a",
               name: "Room A",
@@ -238,8 +238,7 @@ describe("open walls refuse every placement and re-anchor path", () => {
               offsetXMm: 0,
               offsetYMm: 0
             })
-          ]
-        }
+          ])
       }
     });
     await store.getState().openWall(A_NORTH);

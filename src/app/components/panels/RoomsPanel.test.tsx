@@ -8,6 +8,7 @@ import type { Project, RoomPlacement } from "../../../domain/project";
 import { createSampleProject } from "../../../domain/sample/sampleProject";
 import { TooltipProvider } from "../ui/tooltip";
 import { RoomsPanel } from "./RoomsPanel";
+import { floorPlanFromLegacyRooms } from "../../../domain/floorplan/legacyFloor";
 
 afterEach(cleanup);
 
@@ -71,7 +72,7 @@ const WITH_PARTITION: RoomPlacement = (() => {
 })();
 
 function renderPanel(rooms: RoomPlacement[]) {
-  const project: Project = { ...createSampleProject(), floor: { rooms } };
+  const project: Project = { ...createSampleProject(), floor: floorPlanFromLegacyRooms(rooms) };
   const onRenameWall = vi.fn();
   const onSetNorthWall = vi.fn();
   const view = render(

@@ -13,6 +13,7 @@ import {
   isRectangleRoom,
   outwardWallNormal
 } from "./walls";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // A drawn quadrilateral with four walls and a valid loop, but slanted sides —
 // exactly the shape that used to slip past the counts-only rectangle gates
@@ -82,7 +83,7 @@ describe("outwardWallNormal", () => {
 describe("getOrthogonalQuadWallPair", () => {
   it("returns the opposing wall for a four-wall rectangle", () => {
     const project = createSampleProject();
-    const room = project.floor.rooms[0].room;
+    const room = selectLegacyFloor(project).rooms[0].room;
 
     const northPair = getOrthogonalQuadWallPair(room, "wall-north");
     const eastPair = getOrthogonalQuadWallPair(room, "wall-east");
@@ -98,8 +99,8 @@ describe("getOrthogonalQuadWallPair", () => {
   it("does not infer a pair when wall order no longer forms a loop", () => {
     const project = createSampleProject();
     const room = {
-      ...project.floor.rooms[0].room,
-      walls: project.floor.rooms[0].room.walls.map((wall) =>
+      ...selectLegacyFloor(project).rooms[0].room,
+      walls: selectLegacyFloor(project).rooms[0].room.walls.map((wall) =>
         wall.id === "wall-east" ? { ...wall, startVertexId: "v-sw" } : wall
       )
     };
@@ -120,7 +121,7 @@ describe("isRectangleRoom", () => {
   it("accepts the sample rectangle and rejects a trapezoid", () => {
     const project = createSampleProject();
 
-    expect(isRectangleRoom(project.floor.rooms[0].room)).toBe(true);
+    expect(isRectangleRoom(selectLegacyFloor(project).rooms[0].room)).toBe(true);
     expect(isRectangleRoom(trapezoidRoom())).toBe(false);
   });
 });
@@ -128,7 +129,7 @@ describe("isRectangleRoom", () => {
 describe("getRectangleRoomDimensions", () => {
   it("reads width from the north/south pair and depth from the east/west pair", () => {
     const project = createSampleProject();
-    const room = project.floor.rooms[0].room;
+    const room = selectLegacyFloor(project).rooms[0].room;
 
     const dimensions = getRectangleRoomDimensions(room);
 
@@ -141,8 +142,8 @@ describe("getRectangleRoomDimensions", () => {
   it("returns null when the room is not a four-wall loop", () => {
     const project = createSampleProject();
     const room = {
-      ...project.floor.rooms[0].room,
-      walls: project.floor.rooms[0].room.walls.slice(0, 3)
+      ...selectLegacyFloor(project).rooms[0].room,
+      walls: selectLegacyFloor(project).rooms[0].room.walls.slice(0, 3)
     };
 
     expect(getRectangleRoomDimensions(room)).toBeNull();
@@ -151,8 +152,8 @@ describe("getRectangleRoomDimensions", () => {
   it("returns null when wall order no longer forms a loop", () => {
     const project = createSampleProject();
     const room = {
-      ...project.floor.rooms[0].room,
-      walls: project.floor.rooms[0].room.walls.map((wall) =>
+      ...selectLegacyFloor(project).rooms[0].room,
+      walls: selectLegacyFloor(project).rooms[0].room.walls.map((wall) =>
         wall.id === "wall-east" ? { ...wall, startVertexId: "v-sw" } : wall
       )
     };
@@ -168,7 +169,7 @@ describe("getRectangleRoomDimensions", () => {
 describe("getFloorBounds", () => {
   it("combines placed room bounds across a shared floor", () => {
     const project = createSampleProject();
-    const room = project.floor.rooms[0];
+    const room = selectLegacyFloor(project).rooms[0];
     const floor = {
       rooms: [
         room,
@@ -224,7 +225,7 @@ describe("changedWallLengthIds", () => {
       floorObjects: [],
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
-      floor: { rooms: [placement] }
+      floor: floorPlanFromLegacyRooms([placement])
     };
   }
 
@@ -283,9 +284,9 @@ describe("changedWallLengthIds", () => {
     });
     const bottomWall = baseline.room.walls[0];
     const preview = moveRoomWall(wrapInProject(baseline), "room-trap", bottomWall.id, 500)
-      .project.floor.rooms[0].room;
+      .project;
 
-    const changed = changedWallLengthIds(baseline.room, preview);
+    const changed = changedWallLengthIds(baseline.room, selectLegacyFloor(preview).rooms[0].room);
     // The slanted neighbours trim/extend AND re-intersect the dragged wall's
     // endpoints, so all three lengths move; the far parallel wall doesn't.
     expect(changed).toContain(bottomWall.id);

@@ -23,6 +23,7 @@ import type { EffectiveDocumentSettings } from "../../../domain/export/documentS
 import { GRID, INK, MUTED, FILL_WEAK, SUBTLE, type Transform } from "./previewStyle";
 import { coarseGridStepMm, localToWorld } from "./previewTransforms";
 import { isMonitorArtwork } from "../../../domain/geometry/monitorGlyphs";
+import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 // ── Room-scope filter (a pure mirror of pdf/planPage.ts's roomScene, kept here
 // so the preview never imports the pdf-lib-bearing pdf/ modules). ────────────
@@ -32,7 +33,7 @@ export function roomScenePreview(
   roomId: string
 ): PlanScene {
   const room = scene.rooms.find((candidate) => candidate.roomId === roomId);
-  const placement = project.floor.rooms.find(
+  const placement = selectLegacyFloor(project).rooms.find(
     (candidate) => candidate.roomId === roomId
   );
   if (!room || !placement) {

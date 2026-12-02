@@ -5,6 +5,7 @@ import type {
   SharedOpeningConflict,
   SharedOpeningTarget
 } from "../../../domain/placement/sharedOpeningAnalysis";
+import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 // The words for what `sharedOpeningAnalysis` found. Everything the analyzer
 // reports is expressed in document vocabulary — counterparts, twins, mirror
@@ -84,7 +85,7 @@ function placeOf(project: Project, wallId: string | undefined): Place {
       ? resolvedWallName
       : null;
 
-  const room = project.floor.rooms.find((placement) =>
+  const room = selectLegacyFloor(project).rooms.find((placement) =>
     placement.room.walls.some((wall) => wall.id === wallId)
   )?.room;
   const roomName = room && room.name.trim() !== "" ? room.name : null;

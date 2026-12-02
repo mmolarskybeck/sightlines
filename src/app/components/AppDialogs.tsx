@@ -32,6 +32,7 @@ import {
   importWizardModule,
   settingsDialogModule
 } from "./deferredAppDialogs";
+import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 // Lazy so the three.js it pulls in (via SnapshotStage) stays out of the initial
 // bundle, like ThreeDView. Mounted only while a thumbnail consumer is visible or
@@ -383,7 +384,7 @@ function ConnectedDeleteRoomDialog({ dialogs }: { dialogs: DialogsHandle }) {
   const roomId = dialogs.payload("deleteRoom")?.roomId ?? null;
   const placement =
     roomId && project
-      ? (project.floor.rooms.find((candidate) => candidate.roomId === roomId) ?? null)
+      ? (selectLegacyFloor(project).rooms.find((candidate) => candidate.roomId === roomId) ?? null)
       : null;
   const summary = project && placement ? summarizeRoomContents(project, placement) : null;
   return (
@@ -437,7 +438,7 @@ function ConnectedSetNorthWallDialog({ dialogs }: { dialogs: DialogsHandle }) {
   const pending = dialogs.payload("setNorthWall") ?? null;
   const placement =
     pending && project
-      ? (project.floor.rooms.find((candidate) => candidate.roomId === pending.roomId) ?? null)
+      ? (selectLegacyFloor(project).rooms.find((candidate) => candidate.roomId === pending.roomId) ?? null)
       : null;
   const wall = placement?.room.walls.find((candidate) => candidate.id === pending?.wallId);
   const request: SetNorthWallRequest | null =

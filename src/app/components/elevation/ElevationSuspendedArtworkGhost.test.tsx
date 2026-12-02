@@ -14,6 +14,7 @@ import type { ArtworkFloorObject, Project } from "../../../domain/project";
 import { useAppStore } from "../../store";
 import { TooltipProvider } from "../ui/tooltip";
 import { ElevationView } from "./ElevationView";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 class MockResizeObserver {
   constructor(private callback: ResizeObserverCallback) {}
@@ -90,10 +91,8 @@ function withNeighbourRoom(project: Project): Project {
   const neighbourId = "room-neighbour";
   return {
     ...project,
-    floor: {
-      ...project.floor,
-      rooms: [
-        ...project.floor.rooms,
+    floor: floorPlanFromLegacyRooms([
+        ...selectLegacyFloor(project).rooms,
         {
           roomId: neighbourId,
           offsetXMm: 0,
@@ -146,14 +145,13 @@ function withNeighbourRoom(project: Project): Project {
             ]
           }
         }
-      ]
-    }
+    ])
   };
 }
 
 function setup(project: Project) {
   useAppStore.setState({ project });
-  const wall = getWallsWithGeometry(project.floor.rooms[0]!.room)[0]!;
+  const wall = getWallsWithGeometry(selectLegacyFloor(project).rooms[0]!.room)[0]!;
   const view = render(
     <TooltipProvider>
       <ElevationView

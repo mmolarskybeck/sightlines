@@ -14,6 +14,7 @@ import type {
   DocumentPaperSize,
   EffectiveDocumentSettings
 } from "./documentSettings";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 export type DocumentOrientation = "portrait" | "landscape";
 
@@ -380,7 +381,7 @@ export function deriveDocumentPageManifest(
 
   if (settings.sections.elevations) {
     for (const roomChoice of settings.rooms) {
-      const placement = project.floor.rooms.find(
+      const placement = selectLegacyFloor(project).rooms.find(
         (candidate) => candidate.roomId === roomChoice.roomId
       );
       if (!placement) continue;

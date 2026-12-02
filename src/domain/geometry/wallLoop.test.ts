@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project, Room, RoomPlacement } from "../project";
 import { changedWallLengthIdsForProject, findVertex } from "./wallLoop";
+import { floorPlanFromLegacyRooms } from "../floorplan/legacyFloor";
 
 function room(lengthMm: number): Room {
   return {
@@ -48,7 +49,7 @@ function wrapInProject(placements: RoomPlacement[]): Project {
     floorObjects: [],
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
-    floor: { rooms: placements }
+    floor: floorPlanFromLegacyRooms(placements)
   };
 }
 

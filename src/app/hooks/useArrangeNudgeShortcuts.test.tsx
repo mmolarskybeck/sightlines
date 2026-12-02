@@ -9,6 +9,7 @@ import {
 import { createSampleProject } from "../../domain/sample/sampleProject";
 import type { ArrangeSession, ViewMode } from "../store";
 import { useArrangeNudgeShortcuts } from "./useArrangeNudgeShortcuts";
+import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 const artworkPlacement: WallObject = {
   id: "placement-art-1",
@@ -309,10 +310,12 @@ describe("useArrangeNudgeShortcuts framed footprint geometry", () => {
       widthMm: 200
     };
     const project = projectWith([selected, neighbor]);
-    const northEast = project.floor.rooms[0].room.vertices.find(
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    const northEast = rooms[0].room.vertices.find(
       (vertex) => vertex.id === "v-ne"
     )!;
     northEast.xMm = 3000;
+    project.floor = floorPlanFromLegacyRooms(rooms);
     const { getByTestId, moveArtworkPlacement } = renderNudgeHarness({
       project,
       artworks: [framedArtwork("art-2", { matWidthMm: 75 })],
@@ -482,10 +485,12 @@ describe("useArrangeNudgeShortcuts in the 3D view", () => {
       widthMm: 200
     };
     const project = projectWith([selected, neighbor]);
-    const northEast = project.floor.rooms[0].room.vertices.find(
+    const rooms = structuredClone(selectLegacyFloor(project).rooms);
+    const northEast = rooms[0].room.vertices.find(
       (vertex) => vertex.id === "v-ne"
     )!;
     northEast.xMm = 3000;
+    project.floor = floorPlanFromLegacyRooms(rooms);
 
     const inThreeD = renderNudgeHarness({
       viewMode: "3d",

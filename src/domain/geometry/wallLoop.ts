@@ -5,6 +5,7 @@
 // the project schema types plus walls.ts's wall-geometry builder.
 import type { Project } from "../project";
 import { findVertex, getWallsWithGeometry } from "./walls";
+import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // findVertex lives in walls.ts (walls.ts needs it, and importing it back from
 // here was the walls⇄wallLoop runtime cycle); re-exported for existing callers.
@@ -28,12 +29,12 @@ export function changedWallLengthIdsForProject(
   epsilonMm = 0.5
 ): string[] {
   const previousLengthsById = new Map(
-    previous.floor.rooms.flatMap((placement) =>
+    selectLegacyFloor(previous).rooms.flatMap((placement) =>
       getWallsWithGeometry(placement.room).map((wall) => [wall.id, wall.lengthMm] as const)
     )
   );
 
-  return next.floor.rooms
+  return selectLegacyFloor(next).rooms
     .flatMap((placement) => getWallsWithGeometry(placement.room))
     .filter((wall) => {
       const previousLengthMm = previousLengthsById.get(wall.id);
