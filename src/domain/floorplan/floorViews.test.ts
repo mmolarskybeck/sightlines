@@ -24,7 +24,6 @@ import {
 } from "./floorViews";
 import { claimRoomFaces, deriveFaces } from "./faces";
 import { floorPlanFromLegacyRooms, selectLegacyFloor } from "./legacyFloor";
-import { legacyRoomsView } from "./legacyRoomsView";
 import type { FloorPlan, PlanWall } from "./types";
 
 // Fields both shapes carry: the facade adds kind/wallId/side (and thickness on
@@ -194,7 +193,6 @@ describe("floorViews native derivation", () => {
 
   it("gives each room its own face of a shared wall, with distinct ids", () => {
     const floor = twoRooms({ sideNames: { a: "East", b: "West" } });
-    expect(() => legacyRoomsView(floor)).toThrow(/legacy-representable/);
     expect(getRoom(floor, "A")?.boundary.map((s) => s.id)).toEqual(["w1", "s#a", "w2", "w3"]);
     expect(getRoom(floor, "B")?.boundary.map((s) => s.id)).toEqual(["s#b", "e1", "e2", "e3"]);
     expect(getRoom(floor, "B")?.polygon).toEqual([

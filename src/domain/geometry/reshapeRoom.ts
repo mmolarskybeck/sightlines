@@ -11,7 +11,7 @@ import { findVertex } from "./wallLoop";
 import { getWallGeometry } from "./walls";
 import type { Vector2 } from "./vector";
 import { add, normalize as normalizeVec, scale, vectorLength } from "./vector";
-import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
+import { writeLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Same floor as createRoom.ts's MIN_VERTEX_SPACING_MM — a vertex landing
 // this close to a neighbour collapses a wall to (near) zero length, which
@@ -162,7 +162,7 @@ export function moveRoomWall(
 function replaceRoom(project: Project, roomId: string, nextRoom: Room): Project {
   return {
     ...project,
-    floor: floorPlanFromLegacyRooms(selectLegacyFloor(project).rooms.map((placement) =>
+    floor: writeLegacyRooms(project.floor, selectLegacyFloor(project).rooms.map((placement) =>
         placement.roomId === roomId ? { ...placement, room: nextRoom } : placement
       ))
   };

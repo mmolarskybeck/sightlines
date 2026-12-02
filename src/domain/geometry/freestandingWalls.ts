@@ -17,7 +17,7 @@ import { getPartitionClearances } from "./partitionSpacing";
 import { isPointInPolygon, type Point } from "./polygon";
 import { unitLeftNormalOrZero } from "./vector";
 import type { WallWithGeometry } from "./walls";
-import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
+import { writeLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 export const DEFAULT_FREESTANDING_THICKNESS_MM = 304.8;
 
@@ -187,7 +187,7 @@ function findPlacementByPartitionId(project: Project, wallId: string): RoomPlace
 function replaceRoom(project: Project, roomId: string, nextRoom: Room): Project {
   return {
     ...project,
-    floor: floorPlanFromLegacyRooms(selectLegacyFloor(project).rooms.map((placement) =>
+    floor: writeLegacyRooms(project.floor, selectLegacyFloor(project).rooms.map((placement) =>
         placement.roomId === roomId ? { ...placement, room: nextRoom } : placement
       ))
   };

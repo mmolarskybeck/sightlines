@@ -48,7 +48,7 @@ import {
 import { getFirstWall } from "../projectWalls";
 import type { AppState, EditExtras } from "../store";
 import { NO_SELECTION, selectionWrite, type Selection } from "./selectionSlice";
-import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
+import { writeLegacyRooms, selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 export type RoomGeometrySliceActions = {
   renameRoom: (roomId: string, name: string) => Promise<void>;
@@ -164,7 +164,7 @@ export function createRoomGeometrySlice(
 
       await applyEdit("Rename room", (current) => ({
         ...current,
-        floor: floorPlanFromLegacyRooms(selectLegacyFloor(current).rooms.map((placement) =>
+        floor: writeLegacyRooms(current.floor, selectLegacyFloor(current).rooms.map((placement) =>
             placement.roomId === roomId
               ? { ...placement, room: { ...placement.room, name: trimmed } }
               : placement
@@ -187,7 +187,7 @@ export function createRoomGeometrySlice(
 
       await applyEdit("Rename wall", (current) => ({
         ...current,
-        floor: floorPlanFromLegacyRooms(selectLegacyFloor(current).rooms.map((placement) => ({
+        floor: writeLegacyRooms(current.floor, selectLegacyFloor(current).rooms.map((placement) => ({
             ...placement,
             room: {
               ...placement.room,
@@ -214,7 +214,7 @@ export function createRoomGeometrySlice(
 
       await applyEdit("Relabel walls", (current) => ({
         ...current,
-        floor: floorPlanFromLegacyRooms(selectLegacyFloor(current).rooms.map((placement) => {
+        floor: writeLegacyRooms(current.floor, selectLegacyFloor(current).rooms.map((placement) => {
             if (placement.roomId !== roomId) return placement;
             const walls = relabelWallsFromNorth(placement.room, wallId);
             return walls ? { ...placement, room: { ...placement.room, walls } } : placement;
@@ -298,7 +298,7 @@ export function createRoomGeometrySlice(
 
       const nextProject: Project = {
         ...project,
-        floor: floorPlanFromLegacyRooms([...selectLegacyFloor(project).rooms, roomPlacement])
+        floor: writeLegacyRooms(project.floor, [...selectLegacyFloor(project).rooms, roomPlacement])
       };
       // A room drawn flush against an existing one creates a boundary, so an
       // exterior door on the neighbour's wall becomes a shared opening and gets
@@ -358,7 +358,7 @@ export function createRoomGeometrySlice(
 
       const nextProject: Project = {
         ...project,
-        floor: floorPlanFromLegacyRooms([...selectLegacyFloor(project).rooms, roomPlacement])
+        floor: writeLegacyRooms(project.floor, [...selectLegacyFloor(project).rooms, roomPlacement])
       };
 
       // A room drawn flush against an existing one creates a boundary, so an
@@ -415,7 +415,7 @@ export function createRoomGeometrySlice(
 
       const nextProject: Project = {
         ...project,
-        floor: floorPlanFromLegacyRooms([...selectLegacyFloor(project).rooms, roomPlacement])
+        floor: writeLegacyRooms(project.floor, [...selectLegacyFloor(project).rooms, roomPlacement])
       };
 
       // A room drawn flush against an existing one creates a boundary, so an
@@ -592,7 +592,7 @@ export function createRoomGeometrySlice(
 
       const nextProject: Project = {
         ...project,
-        floor: floorPlanFromLegacyRooms(selectLegacyFloor(project).rooms.map((candidate) =>
+        floor: writeLegacyRooms(project.floor, selectLegacyFloor(project).rooms.map((candidate) =>
             candidate.roomId === placement.roomId
               ? {
                   ...candidate,
@@ -746,7 +746,7 @@ export function createRoomGeometrySlice(
 
       const nextProject: Project = {
         ...project,
-        floor: floorPlanFromLegacyRooms(selectLegacyFloor(project).rooms.map((placement) =>
+        floor: writeLegacyRooms(project.floor, selectLegacyFloor(project).rooms.map((placement) =>
             placement.roomId === roomId
               ? {
                   ...placement,
@@ -1021,7 +1021,7 @@ export function createRoomGeometrySlice(
 
       const movedProject: Project = {
         ...project,
-        floor: floorPlanFromLegacyRooms(selectLegacyFloor(project).rooms.map((candidate) =>
+        floor: writeLegacyRooms(project.floor, selectLegacyFloor(project).rooms.map((candidate) =>
             candidate.roomId === roomId
               ? { ...candidate, offsetXMm, offsetYMm }
               : candidate

@@ -1,13 +1,17 @@
 // Phase 2 write round-trip: every legacy room/partition edit rebuilds the
 // canonical floor from legacy rooms, and the floor it wrote must read back
-// (legacyRoomsView) as exactly those rooms, with each room's anchor still
+// (selectLegacyFloorStrict) as exactly those rooms, with each room's anchor still
 // inside its own polygon.
 import { beforeEach, describe, expect, it } from "vitest";
 import { createRectangularRoomPlacement } from "../../domain/geometry/createRoom";
 import { isPointInPolygon } from "../../domain/geometry/polygon";
 import { createSampleProject } from "../../domain/sample/sampleProject";
-import { floorPlanFromLegacyRooms, selectLegacyFloor, writtenLegacyRooms } from "../../domain/floorplan/legacyFloor";
-import { legacyRoomsView } from "../../domain/floorplan/legacyRoomsView";
+import {
+  floorPlanFromLegacyRooms,
+  selectLegacyFloor,
+  selectLegacyFloorStrict,
+  writtenLegacyRooms
+} from "../../domain/floorplan/legacyFloor";
 import { createTestAppStore } from "../../test/testAppStore";
 
 type Store = ReturnType<typeof createTestAppStore>["store"];
@@ -41,7 +45,7 @@ function expectRoundTrip(store: Store) {
   const floor = project.floor;
   const written = writtenLegacyRooms(floor);
   expect(written).toBeDefined();
-  expect(legacyRoomsView(floor)).toEqual(written);
+  expect(selectLegacyFloorStrict(floor).rooms).toEqual(written);
   selectLegacyFloor(project).rooms.forEach((r, i) => {
     const planRoom = floor.rooms[i];
     if (!planRoom || planRoom.id !== r.roomId) return;

@@ -4,7 +4,7 @@ import { parseFaceWallId } from "./freestandingWalls";
 import { getFloorWalls } from "./planObjects";
 import { splitWall } from "./reshapeRoom";
 import { findSharedBoundary, type SharedBoundary } from "./sharedWalls";
-import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
+import { writeLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // The single home for the open-wall cascade rule, mirroring roomCascade.ts.
 // Opening a wall removes its SURFACE while the wall record stays in the closed
@@ -245,7 +245,7 @@ function withWallFlags(
 
   return {
     ...project,
-    floor: floorPlanFromLegacyRooms(selectLegacyFloor(project).rooms.map((placement) => ({
+    floor: writeLegacyRooms(project.floor, selectLegacyFloor(project).rooms.map((placement) => ({
         ...placement,
         room: mapRoom(placement.room)
       })))

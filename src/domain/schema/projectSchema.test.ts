@@ -1159,7 +1159,7 @@ describe("schema v9 floor", () => {
       }
     };
 
-    expect(() => parseProject(invalid)).toThrow(/legacy-representable/);
+    expect(() => parseProject(invalid)).toThrow(/no enclosed area/);
   });
 });
 

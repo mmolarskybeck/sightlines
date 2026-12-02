@@ -84,7 +84,11 @@ export function migrateFloorV8ToV9(floor: Floor): { floor: FloorPlan; reIdVertex
       const endId = uniqueVertexId(endBase);
       if (startId !== startBase) reIdVertexCount += 1;
       if (endId !== endBase) reIdVertexCount += 1;
-      vertices.push({ id: startId, xMm: fw.startXMm + p.offsetXMm, yMm: fw.startYMm + p.offsetYMm });
+      vertices.push({
+        id: startId,
+        xMm: fw.startXMm + p.offsetXMm,
+        yMm: fw.startYMm + p.offsetYMm
+      });
       vertices.push({ id: endId, xMm: fw.endXMm + p.offsetXMm, yMm: fw.endYMm + p.offsetYMm });
       const wall: PlanWall = {
         id: fw.id,
@@ -108,24 +112,28 @@ export function migrateFloorV8ToV9(floor: Floor): { floor: FloorPlan; reIdVertex
     });
   });
 
-  // Anchors avoid other rooms where possible: legacy rooms may overlap or cross,
-  // and a room claims the SMALLEST face holding its anchor, so an anchor in an
-  // overlap would claim the other room's face. Exclude rooms no larger than this
-  // one first, then strictly smaller ones, then nothing.
+  legacyAnchors(polygons).forEach((anchor, i) => {
+    rooms[i].anchor = anchor;
+  });
+
+  return { floor: { vertices, walls, rooms }, reIdVertexCount };
+}
+
+// One anchor per legacy room polygon (floor space, wall-loop order). Anchors
+// avoid other rooms where possible: legacy rooms may overlap or cross, and a
+// room claims the SMALLEST face holding its anchor, so an anchor in an overlap
+// would claim the other room's face. Exclude rooms no larger than this one
+// first, then strictly smaller ones, then nothing.
+export function legacyAnchors(polygons: Point[][]): Point[] {
   const areas = polygons.map((poly) => Math.abs(signedAreaMm2(poly)));
-  rooms.forEach((room, i) => {
+  return polygons.map((polygon, i) => {
     const others = (keep: (area: number) => boolean) =>
       polygons.filter((_, j) => j !== i && keep(areas[j]));
     const tiers = [others((a) => a <= areas[i]), others((a) => a < areas[i]), []];
     for (const tier of tiers) {
-      const point = findInteriorPoint(polygons[i], tier);
-      if (point) {
-        room.anchor = point;
-        return;
-      }
+      const point = findInteriorPoint(polygon, tier);
+      if (point) return point;
     }
-    room.anchor = interiorPoint(polygons[i]);
+    return interiorPoint(polygon);
   });
-
-  return { floor: { vertices, walls, rooms }, reIdVertexCount };
 }

@@ -12,7 +12,7 @@ import type { FloorPartition } from "../geometry/freestandingWalls";
 import { unitLeftNormalOrZero } from "../geometry/vector";
 import { getWallsWithGeometry, type WallWithGeometry } from "../geometry/walls";
 import { claimRoomFaces, deriveFaces, partitionRoomIndex, type PlanFace } from "./faces";
-import { selectLegacyFloor } from "./legacyFloor";
+import { writtenRoomsOf } from "./writtenRooms";
 import { surfaceId } from "./surfaceId";
 import type { FloorPlan, PlanWall, WallSide } from "./types";
 
@@ -66,11 +66,15 @@ type FloorViews = {
 };
 
 const cache = new WeakMap<FloorPlan, FloorViews>();
+// Floors whose rooms came from what a writer handed over, not from the faces.
+const fallbackFloors = new WeakSet<FloorPlan>();
 
 function views(floor: FloorPlan): FloorViews {
   const cached = cache.get(floor);
   if (cached) return cached;
-  const rooms = nativeRooms(floor) ?? legacyRooms(floor);
+  const native = nativeRooms(floor);
+  if (!native) fallbackFloors.add(floor);
+  const rooms = native ?? writtenRoomViews(floor);
   const surfaces = rooms.flatMap((r) => [...r.boundary, ...r.partitionFaces]);
   const result: FloorViews = {
     rooms,
@@ -120,8 +124,8 @@ type PartitionInput = {
 
 // Rooms derived from the floor's faces, or null when some room's anchor lies
 // in no face. That happens only for a vertex-drag preview the face graph
-// cannot express (a self-intersecting room) until slice 3c replaces the legacy
-// writers; such a floor falls back to the rooms as written (legacyRooms).
+// cannot express (a self-intersecting room); such a floor falls back to the
+// rooms as written (writtenRoomViews).
 function nativeRooms(floor: FloorPlan): RoomView[] | null {
   const floorFaces = deriveFaces(floor);
   const claims = claimRoomFaces(floor, floorFaces);
@@ -287,13 +291,14 @@ function floorPartition({ wall, roomId, start, end }: PartitionInput): FloorPart
   };
 }
 
-// The slice 3a derivation, over the Phase 2 legacy view: used only when
+// The rooms a legacy writer handed over (writeLegacyRooms), used only when
 // nativeRooms cannot place every room, so a preview holding a self-intersecting
-// room still draws from the rooms as written. Slice 3c deletes it with the
-// legacy writers.
-function legacyRooms(floor: FloorPlan): RoomView[] {
+// room still draws. A stored floor never has them, so it throws instead.
+function writtenRoomViews(floor: FloorPlan): RoomView[] {
+  const written = writtenRoomsOf(floor);
+  if (!written) throw new Error(noEnclosedAreaMessage(floor));
   const wallById = new Map(floor.walls.map((w) => [w.id, w]));
-  return selectLegacyFloor({ floor }).rooms.map((placement): RoomView => {
+  return written.map((placement): RoomView => {
     const { room } = placement;
     const boundary = getWallsWithGeometry(room).map((wall): SurfaceView => ({
       ...wall,
@@ -320,6 +325,11 @@ function legacyRooms(floor: FloorPlan): RoomView[] {
       partitions: partitions.map(floorPartition)
     };
   });
+}
+
+function noEnclosedAreaMessage(floor: FloorPlan): string {
+  const lost = claimRoomFaces(floor, deriveFaces(floor)).findIndex((face) => face === null);
+  return `Room ${floor.rooms[lost]?.id ?? "?"} is in no enclosed area.`;
 }
 
 function deepFreeze(value: unknown): void {
@@ -401,6 +411,15 @@ function boundsOf(rooms: RoomView[]): FloorBounds {
 // Every room, in stored order.
 export function getRooms(floor: FloorPlan): RoomView[] {
   return views(floor).rooms;
+}
+
+// Every room, derived from the faces only: throws when some room is in no
+// enclosed area, even for a preview floor that could fall back to the rooms
+// as written. Schema validation uses this, so stored floors stay strict.
+export function getRoomsStrict(floor: FloorPlan): RoomView[] {
+  const rooms = views(floor).rooms;
+  if (fallbackFloors.has(floor)) throw new Error(noEnclosedAreaMessage(floor));
+  return rooms;
 }
 
 export function getRoom(floor: FloorPlan, roomId: string): RoomView | null {

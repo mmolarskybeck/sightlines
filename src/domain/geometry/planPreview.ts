@@ -16,7 +16,7 @@
 import type { Project } from "../project";
 import { resizeWallPreservingAngles, type ResizeAnchor } from "./editRoom";
 import { moveRoomWall } from "./reshapeRoom";
-import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
+import { writeLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
 
 export type PlanPreview = {
   // A rectangle room's numeric/handle wall resize. Mirrors PlanView's
@@ -68,7 +68,7 @@ export function applyPlanPreview(project: Project, preview: PlanPreview): Projec
     const { roomId, offsetXMm, offsetYMm } = preview.roomMove;
     next = {
       ...next,
-      floor: floorPlanFromLegacyRooms(selectLegacyFloor(next).rooms.map((candidate) =>
+      floor: writeLegacyRooms(next.floor, selectLegacyFloor(next).rooms.map((candidate) =>
           candidate.roomId === roomId ? { ...candidate, offsetXMm, offsetYMm } : candidate
         ))
     };
@@ -78,7 +78,7 @@ export function applyPlanPreview(project: Project, preview: PlanPreview): Projec
     const { roomId, vertexId, xMm, yMm } = preview.vertexMove;
     next = {
       ...next,
-      floor: floorPlanFromLegacyRooms(selectLegacyFloor(next).rooms.map((placement) =>
+      floor: writeLegacyRooms(next.floor, selectLegacyFloor(next).rooms.map((placement) =>
           placement.roomId === roomId
             ? {
                 ...placement,
