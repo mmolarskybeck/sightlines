@@ -90,8 +90,29 @@ function views(floor: FloorPlan): FloorViews {
 }
 
 // A wall's centerline in floor space, for partitions.
+// How far a wall's face on `side` lies from its reference line, along the
+// reference line's left normal (A3): side a at +offA, side b at offA − t. Open
+// walls have no body, so both faces sit on the line.
+function faceOffsetMm(
+  wall: Pick<PlanWall, "thicknessMm" | "bodySide" | "isOpenSide">,
+  side: WallSide
+): number {
+  const t = wall.isOpenSide ? 0 : wall.thicknessMm;
+  const offA = wall.bodySide === "a" ? t : wall.bodySide === "b" ? 0 : t / 2;
+  return side === "a" ? offA : offA - t;
+}
+
 type PartitionInput = {
-  wall: Pick<PlanWall, "id" | "name" | "heightMm" | "thicknessMm" | "defaultCenterlineHeightMm">;
+  wall: Pick<
+    PlanWall,
+    | "id"
+    | "name"
+    | "heightMm"
+    | "thicknessMm"
+    | "bodySide"
+    | "isOpenSide"
+    | "defaultCenterlineHeightMm"
+  >;
   roomId: string;
   start: Point;
   end: Point;
@@ -131,11 +152,17 @@ function nativeRooms(floor: FloorPlan): RoomView[] | null {
     }
   }
 
+  // A partition's room: an antenna belongs to the face it pokes into, so one
+  // in an unroomed face belongs to no room (and an overlapping legacy room's
+  // face cannot take it). A wall on no face goes by its midpoint, with
+  // orphans going to the nearest room.
+  const roomIndexByFaceId = new Map(roomFaces.map((face, i) => [face.id, i]));
   const partitionsByRoom = roomFaces.map((): PartitionInput[] => []);
   for (const wall of floor.walls) {
-    const bounds =
-      faceOfHalfEdge.has(surfaceId(wall.id, "a")) || faceOfHalfEdge.has(surfaceId(wall.id, "b"));
-    if (bounds && !isAntenna(wall.id)) continue;
+    const faceId =
+      faceOfHalfEdge.get(surfaceId(wall.id, "a")) ?? faceOfHalfEdge.get(surfaceId(wall.id, "b"));
+    const antenna = isAntenna(wall.id);
+    if (faceId !== undefined && !antenna) continue;
     const start = pointById.get(wall.startVertexId);
     const end = pointById.get(wall.endVertexId);
     if (!start || !end) continue;
@@ -143,7 +170,9 @@ function nativeRooms(floor: FloorPlan): RoomView[] | null {
       xMm: (start.xMm + end.xMm) / 2,
       yMm: (start.yMm + end.yMm) / 2
     };
-    const owner = partitionRoomIndex(mid, floorFaces, roomFaces);
+    const owner = antenna
+      ? (roomIndexByFaceId.get(faceId as string) ?? -1)
+      : partitionRoomIndex(mid, floorFaces, roomFaces);
     if (owner >= 0) {
       partitionsByRoom[owner].push({
         wall,
@@ -208,10 +237,7 @@ function boundarySurface(
 ): SurfaceView {
   const s = pointById.get(wall.startVertexId) as Point;
   const e = pointById.get(wall.endVertexId) as Point;
-  // Face line offset from the reference line (A3); open walls have no body.
-  const t = wall.isOpenSide ? 0 : wall.thicknessMm;
-  const offA = wall.bodySide === "a" ? t : wall.bodySide === "b" ? 0 : t / 2;
-  const offset = side === "a" ? offA : offA - t;
+  const offset = faceOffsetMm(wall, side);
   const n = unitLeftNormalOrZero(s, e);
   const shift = (p: Point): Point => ({
     xMm: p.xMm + n.xMm * offset,
@@ -306,20 +332,22 @@ function deepFreeze(value: unknown): void {
 
 // The two faces of a partition: face a on the left normal of start -> end,
 // running start -> end; face b on the right, running end -> start, so the viewer
-// is on the left of each face's own direction. Each is offset half the
-// thickness from the centerline and keeps the centerline's length. Same rule
+// is on the left of each face's own direction. Each sits at its A3 offset
+// (half the thickness either side for a centered wall, which every partition
+// is today) and keeps the reference line's length. Same rule
 // as getFreestandingFaces, copied here so this module does not import the
 // partition edit module (which will import this one); the corpus equivalence
 // test pins the two together until slice 3c deletes the old one.
 function partitionFacesOf(input: PartitionInput): SurfaceView[] {
   const { start, end } = input;
   const lengthMm = Math.hypot(end.xMm - start.xMm, end.yMm - start.yMm);
-  const half = input.wall.thicknessMm / 2;
+  const offA = faceOffsetMm(input.wall, "a");
+  const offB = faceOffsetMm(input.wall, "b");
   const n = unitLeftNormalOrZero(start, end);
-  const a0 = { xMm: start.xMm + n.xMm * half, yMm: start.yMm + n.yMm * half };
-  const a1 = { xMm: end.xMm + n.xMm * half, yMm: end.yMm + n.yMm * half };
-  const b0 = { xMm: end.xMm - n.xMm * half, yMm: end.yMm - n.yMm * half };
-  const b1 = { xMm: start.xMm - n.xMm * half, yMm: start.yMm - n.yMm * half };
+  const a0 = { xMm: start.xMm + n.xMm * offA, yMm: start.yMm + n.yMm * offA };
+  const a1 = { xMm: end.xMm + n.xMm * offA, yMm: end.yMm + n.yMm * offA };
+  const b0 = { xMm: end.xMm + n.xMm * offB, yMm: end.yMm + n.yMm * offB };
+  const b1 = { xMm: start.xMm + n.xMm * offB, yMm: start.yMm + n.yMm * offB };
   return [face(input, "a", lengthMm, a0, a1), face(input, "b", lengthMm, b0, b1)];
 }
 

@@ -30,14 +30,20 @@ import type { FloorPlan, PlanWall } from "./types";
 // Fields both shapes carry: the facade adds kind/wallId/side (and thickness on
 // boundary walls), and the legacy partition faces carry face/freestandingWallId.
 function common(wall: object): Record<string, unknown> {
-  const { kind, wallId: _w, side: _s, face: _f, freestandingWallId: _fw, ...rest } =
-    wall as Record<string, unknown>;
+  const {
+    kind,
+    wallId: _w,
+    side: _s,
+    face: _f,
+    freestandingWallId: _fw,
+    ...rest
+  } = wall as Record<string, unknown>;
   if (kind === "boundary") delete rest.thicknessMm;
   return rest;
 }
 
-// Slice 3a builds the read API over the legacy view: every reader that moves
-// onto it must see exactly what it saw before.
+// The read API derives natively (slice 3b) but must give every reader exactly
+// what the legacy view gave on every legacy-representable floor.
 describe.each(wallModelCorpus)("floorViews ≡ legacy helpers: $name", ({ project }) => {
   const legacy = selectLegacyFloor(project);
   const floor = project.floor;
@@ -229,6 +235,60 @@ describe("floorViews native derivation", () => {
     expect(room?.partitions.map((p) => p.wallId)).toEqual(["x"]);
     expect(room?.partitionFaces.map((f) => f.id)).toEqual(["x#a", "x#b"]);
     expect(getPartitions(floor).map((p) => p.roomId)).toEqual(["A"]);
+  });
+
+  it("gives an antenna in an unroomed face to no room", () => {
+    const base = twoRooms();
+    const floor: FloorPlan = {
+      vertices: [...base.vertices, v("q", 6000, 1500)],
+      walls: [...base.walls, w("x", "p2", "q", { thicknessMm: 100, bodySide: undefined })],
+      rooms: base.rooms.filter((r) => r.id === "A")
+    };
+    expect(getRoom(floor, "A")?.partitions).toEqual([]);
+    expect(getPartitions(floor)).toEqual([]);
+    expect(getSurface(floor, "x#a")).toBeNull();
+  });
+
+  it("keeps an antenna with its own room when a smaller overlapping room holds its midpoint", () => {
+    const base = twoRooms();
+    // A separate 1 m square room (its own component) over A's interior, and an
+    // antenna from A's corner whose midpoint lies inside that square.
+    const floor: FloorPlan = {
+      vertices: [
+        ...base.vertices,
+        v("q", 2000, 1600),
+        v("c0", 500, 400),
+        v("c1", 1500, 400),
+        v("c2", 1500, 1400),
+        v("c3", 500, 1400)
+      ],
+      walls: [
+        ...base.walls,
+        w("x", "p0", "q", { thicknessMm: 100, bodySide: undefined }),
+        w("k1", "c0", "c1"),
+        w("k2", "c1", "c2"),
+        w("k3", "c2", "c3"),
+        w("k4", "c3", "c0")
+      ],
+      rooms: [...base.rooms, { id: "C", name: "C", heightMm: 3000, anchor: { xMm: 700, yMm: 600 } }]
+    };
+    expect(getRoom(floor, "A")?.partitions.map((p) => p.wallId)).toEqual(["x"]);
+    expect(getRoom(floor, "C")?.partitions).toEqual([]);
+  });
+
+  it("offsets an off-center partition's faces by its body side", () => {
+    const base = twoRooms();
+    const floor: FloorPlan = {
+      vertices: [...base.vertices, v("q", 2000, 1500)],
+      walls: [...base.walls, w("x", "p0", "q", { thicknessMm: 100, bodySide: "a" })],
+      rooms: base.rooms
+    };
+    const a = getSurface(floor, "x#a");
+    const b = getSurface(floor, "x#b");
+    // Body on side a: face a 100 mm off the line, face b on it (b runs q -> p0).
+    expect(b?.start).toMatchObject({ xMm: 2000, yMm: 1500 });
+    expect(b?.end).toMatchObject({ xMm: 0, yMm: 0 });
+    expect(Math.hypot(a?.start.xMm ?? 0, a?.start.yMm ?? 0)).toBeCloseTo(100, 6);
   });
 
   const rect = (roomId: string): RoomPlacement =>
