@@ -1,8 +1,9 @@
 // The floorplan read API (docs/wall-model-plan.md §6 Phase 3). Readers ask
 // these functions for rooms, surfaces and partitions instead of walking the
-// legacy per-room shape. Slice 3a builds them over the Phase 2 legacy view, so
-// they are exactly equivalent to the helpers they replace; slice 3b swaps the
-// internals for native face derivation without touching any caller.
+// legacy per-room shape. Slice 3b derives them natively from the floor's faces
+// (plan Appendix A1/A3), so a room's boundary may run along side b of a wall
+// another room also uses; on every legacy-representable floor the result is
+// exactly what the Phase 2 legacy view gives (corpus test floorViews.test.ts).
 //
 // Everything is floor space and memoised on the floor object.
 import type { Point } from "../geometry/polygon";
@@ -10,9 +11,10 @@ import { isPointInPolygon } from "../geometry/polygon";
 import type { FloorPartition } from "../geometry/freestandingWalls";
 import { unitLeftNormalOrZero } from "../geometry/vector";
 import { getWallsWithGeometry, type WallWithGeometry } from "../geometry/walls";
-import type { FreestandingWall } from "../project";
+import { claimRoomFaces, deriveFaces, partitionRoomIndex, type PlanFace } from "./faces";
 import { selectLegacyFloor } from "./legacyFloor";
-import type { FloorPlan, WallSide } from "./types";
+import { surfaceId } from "./surfaceId";
+import type { FloorPlan, PlanWall, WallSide } from "./types";
 
 // One hangable (or open) face of a wall, oriented with the viewer on its left
 // (start -> end). `id` is the id wall objects store for it. It is a superset of
@@ -68,44 +70,7 @@ const cache = new WeakMap<FloorPlan, FloorViews>();
 function views(floor: FloorPlan): FloorViews {
   const cached = cache.get(floor);
   if (cached) return cached;
-
-  const wallById = new Map(floor.walls.map((w) => [w.id, w]));
-  const rooms = selectLegacyFloor({ floor }).rooms.map((placement): RoomView => {
-    const { room } = placement;
-    const boundary = getWallsWithGeometry(room).map(
-      (wall): SurfaceView => ({
-        ...wall,
-        kind: "boundary",
-        wallId: wall.id,
-        side: wallById.get(wall.id)?.bodySide === "a" ? "b" : "a",
-        thicknessMm: wallById.get(wall.id)?.thicknessMm ?? 0,
-        startFloorMm: { xMm: wall.start.xMm, yMm: wall.start.yMm },
-        endFloorMm: { xMm: wall.end.xMm, yMm: wall.end.yMm }
-      })
-    );
-    const partitionFaces = room.freestandingWalls.flatMap(partitionFacesOf);
-    const partitions = room.freestandingWalls.map(
-      (wall): FloorPartition => ({
-        wallId: wall.id,
-        roomId: room.id,
-        startMm: { xMm: wall.startXMm, yMm: wall.startYMm },
-        endMm: { xMm: wall.endXMm, yMm: wall.endYMm },
-        thicknessMm: wall.thicknessMm,
-        heightMm: wall.heightMm,
-        name: wall.name
-      })
-    );
-    return {
-      id: room.id,
-      name: room.name,
-      heightMm: room.heightMm,
-      polygon: room.vertices.map((v) => ({ xMm: v.xMm, yMm: v.yMm })),
-      boundary,
-      partitionFaces,
-      partitions
-    };
-  });
-
+  const rooms = nativeRooms(floor) ?? legacyRooms(floor);
   const surfaces = rooms.flatMap((r) => [...r.boundary, ...r.partitionFaces]);
   const result: FloorViews = {
     rooms,
@@ -124,6 +89,213 @@ function views(floor: FloorPlan): FloorViews {
   return result;
 }
 
+// A wall's centerline in floor space, for partitions.
+type PartitionInput = {
+  wall: Pick<PlanWall, "id" | "name" | "heightMm" | "thicknessMm" | "defaultCenterlineHeightMm">;
+  roomId: string;
+  start: Point;
+  end: Point;
+};
+
+// Rooms derived from the floor's faces, or null when some room's anchor lies
+// in no face. That happens only for a vertex-drag preview the face graph
+// cannot express (a self-intersecting room) until slice 3c replaces the legacy
+// writers; such a floor falls back to the rooms as written (legacyRooms).
+function nativeRooms(floor: FloorPlan): RoomView[] | null {
+  const floorFaces = deriveFaces(floor);
+  const claims = claimRoomFaces(floor, floorFaces);
+  if (claims.some((face) => face === null)) return null;
+  const roomFaces = claims as PlanFace[];
+
+  const wallById = new Map(floor.walls.map((w) => [w.id, w]));
+  const wallIndex = new Map(floor.walls.map((w, i) => [w.id, i]));
+  const pointById = new Map(floor.vertices.map((v) => [v.id, { xMm: v.xMm, yMm: v.yMm }]));
+
+  // Which face each half-edge bounds. A wall with both sides on one face is an
+  // antenna (it pokes into the face from its boundary): a partition, not part
+  // of the boundary. A wall on no face is a partition or freestanding wall.
+  const faceOfHalfEdge = new Map<string, string>();
+  for (const face of floorFaces.faces) {
+    for (const h of face.halfEdges) faceOfHalfEdge.set(surfaceId(h.wallId, h.side), face.id);
+  }
+  const isAntenna = (wallId: string) => {
+    const a = faceOfHalfEdge.get(surfaceId(wallId, "a"));
+    return a !== undefined && a === faceOfHalfEdge.get(surfaceId(wallId, "b"));
+  };
+  // Sides of each wall that bound a room. A wall bounding rooms on both sides
+  // is shared, and its two faces need distinct ids.
+  const roomSidesOf = new Map<string, number>();
+  for (const face of roomFaces) {
+    for (const h of face.halfEdges) {
+      if (!isAntenna(h.wallId)) roomSidesOf.set(h.wallId, (roomSidesOf.get(h.wallId) ?? 0) + 1);
+    }
+  }
+
+  const partitionsByRoom = roomFaces.map((): PartitionInput[] => []);
+  for (const wall of floor.walls) {
+    const bounds =
+      faceOfHalfEdge.has(surfaceId(wall.id, "a")) || faceOfHalfEdge.has(surfaceId(wall.id, "b"));
+    if (bounds && !isAntenna(wall.id)) continue;
+    const start = pointById.get(wall.startVertexId);
+    const end = pointById.get(wall.endVertexId);
+    if (!start || !end) continue;
+    const mid = {
+      xMm: (start.xMm + end.xMm) / 2,
+      yMm: (start.yMm + end.yMm) / 2
+    };
+    const owner = partitionRoomIndex(mid, floorFaces, roomFaces);
+    if (owner >= 0) {
+      partitionsByRoom[owner].push({
+        wall,
+        roomId: floor.rooms[owner].id,
+        start,
+        end
+      });
+    }
+  }
+
+  return floor.rooms.map((room, roomIndex): RoomView => {
+    const face = roomFaces[roomIndex];
+    // The face's cycle without antennas, starting at its first-stored wall so
+    // the order (and the polygon's first vertex) matches the stored wall order.
+    const cycle = face.halfEdges
+      .map((h, i) => ({ h, origin: face.polygon[i] }))
+      .filter(({ h }) => !isAntenna(h.wallId));
+    const first = cycle.reduce(
+      (best, { h }, i) =>
+        (wallIndex.get(h.wallId) ?? Infinity) < (wallIndex.get(cycle[best].h.wallId) ?? Infinity)
+          ? i
+          : best,
+      0
+    );
+    const ordered = [...cycle.slice(first), ...cycle.slice(0, first)];
+    const boundary = ordered.map(({ h }) =>
+      boundarySurface(
+        wallById.get(h.wallId) as PlanWall,
+        h.side,
+        room.id,
+        (roomSidesOf.get(h.wallId) ?? 0) > 1,
+        pointById
+      )
+    );
+    const partitions = partitionsByRoom[roomIndex];
+    return {
+      id: room.id,
+      name: room.name,
+      heightMm: room.heightMm,
+      polygon: ordered.map(({ origin }) => ({
+        xMm: origin.xMm,
+        yMm: origin.yMm
+      })),
+      boundary,
+      partitionFaces: partitions.flatMap(partitionFacesOf),
+      partitions: partitions.map(floorPartition)
+    };
+  });
+}
+
+// The face of `wall` on `side`, as the room on that side sees it. A wall that
+// bounds one room keeps the stored spelling: the bare wall id, oriented along
+// the reference line, which is the frame its objects' x is stored in. A wall
+// two rooms share (none exist before v10's twin merge) gives each side its own
+// id, `W#a` / `W#b`, oriented with the viewer on the left (plan §3 face frame).
+function boundarySurface(
+  wall: PlanWall,
+  side: WallSide,
+  roomId: string,
+  shared: boolean,
+  pointById: Map<string, Point>
+): SurfaceView {
+  const s = pointById.get(wall.startVertexId) as Point;
+  const e = pointById.get(wall.endVertexId) as Point;
+  // Face line offset from the reference line (A3); open walls have no body.
+  const t = wall.isOpenSide ? 0 : wall.thicknessMm;
+  const offA = wall.bodySide === "a" ? t : wall.bodySide === "b" ? 0 : t / 2;
+  const offset = side === "a" ? offA : offA - t;
+  const n = unitLeftNormalOrZero(s, e);
+  const shift = (p: Point): Point => ({
+    xMm: p.xMm + n.xMm * offset,
+    yMm: p.yMm + n.yMm * offset
+  });
+  const reversed = shared && side === "b";
+  const [startId, endId] = reversed
+    ? [wall.endVertexId, wall.startVertexId]
+    : [wall.startVertexId, wall.endVertexId];
+  const startPoint = shift(reversed ? e : s);
+  const endPoint = shift(reversed ? s : e);
+  const dx = endPoint.xMm - startPoint.xMm;
+  const dy = endPoint.yMm - startPoint.yMm;
+  return {
+    id: shared ? surfaceId(wall.id, side) : wall.id,
+    roomId,
+    name: wall.sideNames?.[side] ?? wall.name,
+    startVertexId: startId,
+    endVertexId: endId,
+    heightMm: wall.heightMm,
+    ...(wall.isOpenSide ? { isOpenSide: true } : {}),
+    ...(wall.defaultCenterlineHeightMm !== undefined
+      ? { defaultCenterlineHeightMm: wall.defaultCenterlineHeightMm }
+      : {}),
+    start: { id: startId, ...startPoint },
+    end: { id: endId, ...endPoint },
+    lengthMm: Math.hypot(dx, dy),
+    angleRad: Math.atan2(dy, dx),
+    kind: "boundary",
+    wallId: wall.id,
+    side,
+    thicknessMm: wall.thicknessMm,
+    startFloorMm: { ...startPoint },
+    endFloorMm: { ...endPoint }
+  };
+}
+
+function floorPartition({ wall, roomId, start, end }: PartitionInput): FloorPartition {
+  return {
+    wallId: wall.id,
+    roomId,
+    startMm: { xMm: start.xMm, yMm: start.yMm },
+    endMm: { xMm: end.xMm, yMm: end.yMm },
+    thicknessMm: wall.thicknessMm,
+    heightMm: wall.heightMm,
+    name: wall.name
+  };
+}
+
+// The slice 3a derivation, over the Phase 2 legacy view: used only when
+// nativeRooms cannot place every room, so a preview holding a self-intersecting
+// room still draws from the rooms as written. Slice 3c deletes it with the
+// legacy writers.
+function legacyRooms(floor: FloorPlan): RoomView[] {
+  const wallById = new Map(floor.walls.map((w) => [w.id, w]));
+  return selectLegacyFloor({ floor }).rooms.map((placement): RoomView => {
+    const { room } = placement;
+    const boundary = getWallsWithGeometry(room).map((wall): SurfaceView => ({
+      ...wall,
+      kind: "boundary",
+      wallId: wall.id,
+      side: wallById.get(wall.id)?.bodySide === "a" ? "b" : "a",
+      thicknessMm: wallById.get(wall.id)?.thicknessMm ?? 0,
+      startFloorMm: { xMm: wall.start.xMm, yMm: wall.start.yMm },
+      endFloorMm: { xMm: wall.end.xMm, yMm: wall.end.yMm }
+    }));
+    const partitions = room.freestandingWalls.map((fw): PartitionInput => ({
+      wall: fw,
+      roomId: room.id,
+      start: { xMm: fw.startXMm, yMm: fw.startYMm },
+      end: { xMm: fw.endXMm, yMm: fw.endYMm }
+    }));
+    return {
+      id: room.id,
+      name: room.name,
+      heightMm: room.heightMm,
+      polygon: room.vertices.map((v) => ({ xMm: v.xMm, yMm: v.yMm })),
+      boundary,
+      partitionFaces: partitions.flatMap(partitionFacesOf),
+      partitions: partitions.map(floorPartition)
+    };
+  });
+}
+
 function deepFreeze(value: unknown): void {
   if (typeof value !== "object" || value === null || Object.isFrozen(value)) return;
   Object.freeze(value);
@@ -139,33 +311,31 @@ function deepFreeze(value: unknown): void {
 // as getFreestandingFaces, copied here so this module does not import the
 // partition edit module (which will import this one); the corpus equivalence
 // test pins the two together until slice 3c deletes the old one.
-function partitionFacesOf(wall: FreestandingWall): SurfaceView[] {
-  const lengthMm = Math.hypot(wall.endXMm - wall.startXMm, wall.endYMm - wall.startYMm);
-  const half = wall.thicknessMm / 2;
-  const n = unitLeftNormalOrZero(
-    { xMm: wall.startXMm, yMm: wall.startYMm },
-    { xMm: wall.endXMm, yMm: wall.endYMm }
-  );
-  const a0 = { xMm: wall.startXMm + n.xMm * half, yMm: wall.startYMm + n.yMm * half };
-  const a1 = { xMm: wall.endXMm + n.xMm * half, yMm: wall.endYMm + n.yMm * half };
-  const b0 = { xMm: wall.endXMm - n.xMm * half, yMm: wall.endYMm - n.yMm * half };
-  const b1 = { xMm: wall.startXMm - n.xMm * half, yMm: wall.startYMm - n.yMm * half };
-  return [face(wall, "a", lengthMm, a0, a1), face(wall, "b", lengthMm, b0, b1)];
+function partitionFacesOf(input: PartitionInput): SurfaceView[] {
+  const { start, end } = input;
+  const lengthMm = Math.hypot(end.xMm - start.xMm, end.yMm - start.yMm);
+  const half = input.wall.thicknessMm / 2;
+  const n = unitLeftNormalOrZero(start, end);
+  const a0 = { xMm: start.xMm + n.xMm * half, yMm: start.yMm + n.yMm * half };
+  const a1 = { xMm: end.xMm + n.xMm * half, yMm: end.yMm + n.yMm * half };
+  const b0 = { xMm: end.xMm - n.xMm * half, yMm: end.yMm - n.yMm * half };
+  const b1 = { xMm: start.xMm - n.xMm * half, yMm: start.yMm - n.yMm * half };
+  return [face(input, "a", lengthMm, a0, a1), face(input, "b", lengthMm, b0, b1)];
 }
 
 function face(
-  wall: FreestandingWall,
+  { wall, roomId }: PartitionInput,
   side: WallSide,
   lengthMm: number,
   startPoint: Point,
   endPoint: Point
 ): SurfaceView {
-  const id = `${wall.id}#${side}`;
+  const id = surfaceId(wall.id, side);
   const start = { id: `${id}:start`, ...startPoint };
   const end = { id: `${id}:end`, ...endPoint };
   return {
     id,
-    roomId: wall.roomId,
+    roomId,
     name: `${wall.name} · Side ${side === "a" ? "A" : "B"}`,
     startVertexId: start.id,
     endVertexId: end.id,

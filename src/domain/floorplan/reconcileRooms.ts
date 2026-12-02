@@ -1,5 +1,5 @@
 import { signedAreaMm2, type Point } from "../geometry/polygon";
-import { deriveFaces, isPointInFace, type FloorFaces, type PlanFace } from "./faces";
+import { deriveFaces, faceOfPoint, isPointInFace, type FloorFaces, type PlanFace } from "./faces";
 import { interiorPoint } from "./interiorPoint";
 import { MIN_AUTO_ROOM_AREA_MM2, type FloorPlan, type PlanRoom } from "./types";
 
@@ -15,17 +15,6 @@ export type ReconcileResult = {
   removedRoomIds: string[];
   unenclosedRoomIds: string[];
 };
-
-// The smallest face containing the point: a nested loop's face wins over the
-// face that surrounds it.
-export function faceOfPoint(floorFaces: FloorFaces, point: Point): PlanFace | null {
-  let best: PlanFace | null = null;
-  for (const face of floorFaces.faces) {
-    if (!isPointInFace(point, face, floorFaces)) continue;
-    if (best === null || face.areaMm2 < best.areaMm2) best = face;
-  }
-  return best;
-}
 
 function wallLength(floor: FloorPlan, wallId: string): number {
   const wall = floor.walls.find((w) => w.id === wallId);

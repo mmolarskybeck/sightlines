@@ -1,6 +1,6 @@
 // Room-relative face names (plan D12): what a curator calls each face of each wall.
 import { deriveFaces, type PlanFace } from "./faces";
-import { faceOfPoint } from "./reconcileRooms";
+import { faceOfPoint } from "./faces";
 import { surfaceId } from "./surfaceId";
 import type { FloorPlan, PlanRoom, WallSide } from "./types";
 

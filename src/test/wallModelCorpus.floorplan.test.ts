@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getFloorWalls } from "../domain/geometry/planObjects";
 import { componentIdByWallId, deriveFaces } from "../domain/floorplan/faces";
 import { mergeTwins } from "../domain/floorplan/mergeTwins";
-import { faceOfPoint } from "../domain/floorplan/reconcileRooms";
+import { faceOfPoint } from "../domain/floorplan/faces";
 import { migrateFloorV8ToV9 } from "../domain/floorplan/migrateV9";
 import { parseSurfaceId, surfaceId } from "../domain/floorplan/surfaceId";
 import { deriveSurfaces } from "../domain/floorplan/surfaces";

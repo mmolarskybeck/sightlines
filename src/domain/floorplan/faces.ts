@@ -198,3 +198,76 @@ export function isPointInFace(point: Point, face: PlanFace, floorFaces: FloorFac
     return isPointInPolygon(point, outer);
   });
 }
+
+// The smallest face containing the point: a nested loop's face wins over the
+// face that surrounds it.
+export function faceOfPoint(floorFaces: FloorFaces, point: Point): PlanFace | null {
+  let best: PlanFace | null = null;
+  for (const face of floorFaces.faces) {
+    if (!isPointInFace(point, face, floorFaces)) continue;
+    if (best === null || face.areaMm2 < best.areaMm2) best = face;
+  }
+  return best;
+}
+
+// The face each room claims, in floor.rooms order, or null for a room whose
+// anchor lies in no face left to claim. Each room claims the smallest face
+// holding its anchor that no earlier room claimed: no face holds two rooms
+// (plan §3 invariant 3), and two rooms with identical footprints (separate
+// components, same polygon, same anchor) each get their own. Equal areas go to
+// the face whose walls come first in floor.walls, which is room order, since
+// the v9 migration writes walls room by room.
+export function claimRoomFaces(floor: FloorPlan, floorFaces: FloorFaces): (PlanFace | null)[] {
+  const wallIndex = new Map(floor.walls.map((w, i) => [w.id, i]));
+  const firstWallIndex = (f: PlanFace) =>
+    Math.min(...f.halfEdges.map((h) => wallIndex.get(h.wallId) ?? Infinity));
+  const claimed = new Set<string>();
+  return floor.rooms.map((r) => {
+    const face =
+      floorFaces.faces
+        .filter((f) => !claimed.has(f.id) && isPointInFace(r.anchor, f, floorFaces))
+        .sort((p, q) => p.areaMm2 - q.areaMm2 || firstWallIndex(p) - firstWallIndex(q))[0] ?? null;
+    if (face) claimed.add(face.id);
+    return face;
+  });
+}
+
+// The room a partition belongs to, as an index into roomFaces: the room whose
+// face holds the partition's midpoint, else (an orphan outside every room) the
+// room whose face boundary is nearest. -1 only when there are no rooms.
+export function partitionRoomIndex(
+  midpoint: Point,
+  floorFaces: FloorFaces,
+  roomFaces: readonly PlanFace[]
+): number {
+  const holder = faceOfPoint(floorFaces, midpoint);
+  const held = holder ? roomFaces.findIndex((f) => f.id === holder.id) : -1;
+  if (held >= 0) return held;
+  let owner = -1;
+  let bestDistance = Infinity;
+  roomFaces.forEach((f, index) => {
+    const d = distanceToPolygonEdges(midpoint, f.polygon);
+    if (d < bestDistance) {
+      bestDistance = d;
+      owner = index;
+    }
+  });
+  return owner;
+}
+
+function distanceToPolygonEdges(p: Point, polygon: Point[]): number {
+  let best = Infinity;
+  for (let i = 0; i < polygon.length; i += 1) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % polygon.length];
+    const dx = b.xMm - a.xMm;
+    const dy = b.yMm - a.yMm;
+    const lenSq = dx * dx + dy * dy;
+    const t =
+      lenSq === 0
+        ? 0
+        : Math.max(0, Math.min(1, ((p.xMm - a.xMm) * dx + (p.yMm - a.yMm) * dy) / lenSq));
+    best = Math.min(best, Math.hypot(p.xMm - (a.xMm + t * dx), p.yMm - (a.yMm + t * dy)));
+  }
+  return best;
+}
