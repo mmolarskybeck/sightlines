@@ -26,6 +26,7 @@ import {
   withDoorLeaf
 } from "../../domain/placement/sharedOpeningAnalysis";
 import { isOpeningSlotFree } from "../../domain/placement/openingSlots";
+import { sameSurfaceObjects } from "../../domain/floorplan/throughOpenings";
 import { isBlockingKind } from "../../domain/placement/overlapPolicy";
 import type { PlanMovingKind } from "../../domain/snapping/planSnapTargets";
 import type {
@@ -606,8 +607,8 @@ export function resolveFreeOpeningXMm(
   // Blockers come from the overlap policy, not a second hardcoded copy of it:
   // wall text and display cases are furniture and never block placement, so a
   // new door must not slide away from a label it is allowed to overlap.
-  const sameWallOpenings = project.wallObjects.filter(
-    (object) => object.wallId === wall.id && isBlockingKind(object.kind)
+  const sameWallOpenings = sameSurfaceObjects(project.floor, project.wallObjects, wall.id, kind).filter(
+    (object) => isBlockingKind(object.kind)
   );
   return findFreeOpeningCenterXMm({
     preferredXMm,

@@ -7,10 +7,9 @@ import {
   type PointerEvent as ReactPointerEvent
 } from "react";
 import type { Vector2 } from "../../domain/geometry/dragResize";
-import type { FloorWall } from "../../domain/geometry/planObjects";
+import type { SurfaceView } from "../../domain/floorplan/floorViews";
 import { getPlacedRoomBounds } from "../../domain/geometry/walls";
 import {
-  parseFaceWallId,
   roomIdContainingPoint,
   type FloorPartition
 } from "../../domain/geometry/freestandingWalls";
@@ -59,7 +58,7 @@ const PARTITION_MIN_LENGTH_MM = 100;
 export type PlanPartitionToolDeps = {
   toSvgMm: (clientX: number, clientY: number) => Vector2 | null;
   project: Project;
-  floorWallsForTool: FloorWall[];
+  floorWallsForTool: SurfaceView[];
   gridSnapTargets: SnapTarget[];
   snapToGrid: boolean;
   snapThresholdMm: number;
@@ -216,10 +215,7 @@ export function usePlanPartitionTool(options: {
 
         // Endpoint precedence: Shift axis-lock > other wall faces > grid.
         const anchor = current.mode === "start" ? current.endFloorMm : current.startFloorMm;
-        const kissWalls = floorWallsForTool.filter((wall) => {
-          const parsed = parseFaceWallId(wall.id);
-          return parsed === null || parsed.freestandingWallId !== current.wallId;
-        });
+        const kissWalls = floorWallsForTool.filter((wall) => wall.wallId !== current.wallId);
         const kiss = snapDrawPointToRooms(pointerMm, kissWalls, snapThresholdMm);
         let moved: Vector2 = kiss
           ? { xMm: kiss.pointMm.xMm, yMm: kiss.pointMm.yMm }

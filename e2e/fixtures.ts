@@ -46,7 +46,10 @@ export async function addArtwork(page: Page, fixturePath: string = DEFAULT_ARTWO
 export async function placeArtworkOnWall(page: Page) {
   await switchView(page, "Elevation");
   const elevation = page.locator("svg:has(rect.wall-fill)").first();
-  await expect(elevation).toBeVisible();
+  // ElevationView is lazy(). On a cold dev server with every local worker
+  // compiling at once, its first load can take longer than the default 5 s,
+  // which failed whichever spec ran first (CI runs one worker and never saw it).
+  await expect(elevation).toBeVisible({ timeout: 20_000 });
   const artwork = page.locator("li.checklist-row").first();
   await artwork.dragTo(elevation, { targetPosition: { x: 450, y: 400 } });
   await expect(elevation.locator("rect.artwork-outline")).toHaveCount(1);

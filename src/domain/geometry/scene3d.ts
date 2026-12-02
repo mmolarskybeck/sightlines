@@ -18,6 +18,7 @@ import { unitLeftNormalOrZero } from "./vector";
 import { getWallsWithGeometry } from "./walls";
 import { getRooms } from "../floorplan/floorViews";
 import { selectLegacyFloor } from "../floorplan/legacyFloor";
+import { throughCopyOf, throughOpeningsBySurface } from "../floorplan/throughOpenings";
 
 // Pure derivation: Project -> a serializable 3D scene description. NO three.js
 // imports live here so the whole thing is unit-testable. The render layer
@@ -269,10 +270,19 @@ export type Scene3d = {
 
 const EMPTY_ARTWORKS: ReadonlyMap<string, Artwork> = new Map();
 
+type OpenConnections = ReadonlyMap<string, ReadonlyMap<string, OpenConnection3d>>;
+
+// An opening that leads into another room: an aligned legacy pair, or a door
+// or window on a shared wall seen from either face (throughOpenings).
 type OpenConnection3d = {
-  clearX: { xMinMm: number; xMaxMm: number };
-  clearY: { yMinMm: number; yMaxMm: number };
+  // The clear span both halves share (pairs only; a through opening is one
+  // object, so its own extent is already the clear span).
+  clearX?: { xMinMm: number; xMaxMm: number };
+  clearY?: { yMinMm: number; yMaxMm: number };
   connectedRoomId?: string;
+  // Exactly one side of a connection draws a hinged leaf: one thin box reads
+  // correctly from both rooms, and two would z-fight.
+  drawsLeaf: boolean;
 };
 
 export function deriveScene3d(
@@ -288,6 +298,13 @@ export function deriveScene3d(
       wallObjectsByWallId.set(object.wallId, [object]);
     }
   }
+  // A door or window cuts the wall's other face too (throughOpenings).
+  for (const [surfaceId, through] of throughOpeningsBySurface(
+    project.floor,
+    project.wallObjects
+  )) {
+    wallObjectsByWallId.set(surfaceId, [...(wallObjectsByWallId.get(surfaceId) ?? []), ...through]);
+  }
 
   const roomIdByWallId = new Map(
     getRooms(project.floor).flatMap((room) =>
@@ -297,7 +314,14 @@ export function deriveScene3d(
   // Built once for the whole derivation: evaluateOpeningPair would otherwise
   // rebuild every floor wall per pair.
   const floorWallsById = buildFloorWallsById(project);
-  const openConnectionsByObjectId = new Map<string, OpenConnection3d>();
+  // Keyed by surface id, then object id: a through copy shares the stored
+  // object's id but sits on the other face, leading into the other room.
+  const openConnectionsByObjectId = new Map<string, Map<string, OpenConnection3d>>();
+  const connect = (wallId: string, objectId: string, connection: OpenConnection3d) => {
+    const perWall = openConnectionsByObjectId.get(wallId);
+    if (perWall) perWall.set(objectId, connection);
+    else openConnectionsByObjectId.set(wallId, new Map([[objectId, connection]]));
+  };
   for (const a of project.wallObjects) {
     if (
       (a.kind !== "door" && a.kind !== "window") ||
@@ -323,15 +347,33 @@ export function deriveScene3d(
       yMinMm: Math.max(verticalA.yMinMm, verticalB.yMinMm),
       yMaxMm: Math.min(verticalA.yMaxMm, verticalB.yMaxMm)
     };
-    openConnectionsByObjectId.set(a.id, {
+    // The lexically smaller id draws the leaf (the loop skips a.id > b.id), a
+    // rule that agrees with itself from either side.
+    connect(a.wallId, a.id, {
       clearX: alignment.clearA,
       clearY,
-      connectedRoomId: roomIdByWallId.get(b.wallId)
+      connectedRoomId: roomIdByWallId.get(b.wallId),
+      drawsLeaf: true
     });
-    openConnectionsByObjectId.set(b.id, {
+    connect(b.wallId, b.id, {
       clearX: alignment.clearB,
       clearY,
-      connectedRoomId: roomIdByWallId.get(a.wallId)
+      connectedRoomId: roomIdByWallId.get(a.wallId),
+      drawsLeaf: false
+    });
+  }
+  // A door or window on a shared wall: the stored face draws the leaf, both
+  // faces open into the room behind.
+  for (const object of project.wallObjects) {
+    const copy = throughCopyOf(project.floor, project.wallObjects, object.id);
+    if (!copy) continue;
+    connect(object.wallId, object.id, {
+      connectedRoomId: roomIdByWallId.get(copy.wallId),
+      drawsLeaf: true
+    });
+    connect(copy.wallId, object.id, {
+      connectedRoomId: roomIdByWallId.get(object.wallId),
+      drawsLeaf: false
     });
   }
 
@@ -455,7 +497,7 @@ function deriveRoom(
   placement: RoomPlacement,
   wallObjectsByWallId: ReadonlyMap<string, WallObject[]>,
   artworksById: ReadonlyMap<string, Artwork>,
-  openConnectionsByObjectId: ReadonlyMap<string, OpenConnection3d>
+  openConnectionsByObjectId: OpenConnections
 ): Room3d {
   const { room } = placement;
 
@@ -576,7 +618,7 @@ function derivePanelContents(
   toLocalX: (xMm: number) => number,
   artworksById: ReadonlyMap<string, Artwork>,
   allowHoles: boolean,
-  openConnectionsByObjectId: ReadonlyMap<string, OpenConnection3d>,
+  openConnectionsByObjectId: OpenConnections,
   // Same flag deriveRoom used to decide whether to swap wall endpoints (and
   // therefore build toLocalX as the identity vs. `lengthMm - xMm`). A hinged
   // door's `hingeAtStart` is authored-direction relative (DoorLeaf, project.ts)
@@ -656,16 +698,16 @@ function derivePanelContents(
       // Door/window -> cutout. Doors run floor-to-top regardless of the stored
       // center (spec §5.1); windows keep their floating extent. The render layer
       // punches these through the wall verbatim.
-      const openConnection = openConnectionsByObjectId.get(object.id);
+      const openConnection = openConnectionsByObjectId.get(object.wallId)?.get(object.id);
       const ownVertical = openingVerticalExtent(object);
-      const rawAuthoredXMin = openConnection?.clearX.xMinMm ?? object.xMm - object.widthMm / 2;
-      const rawAuthoredXMax = openConnection?.clearX.xMaxMm ?? object.xMm + object.widthMm / 2;
+      const rawAuthoredXMin = openConnection?.clearX?.xMinMm ?? object.xMm - object.widthMm / 2;
+      const rawAuthoredXMax = openConnection?.clearX?.xMaxMm ?? object.xMm + object.widthMm / 2;
       const panelX1 = toLocalX(rawAuthoredXMin);
       const panelX2 = toLocalX(rawAuthoredXMax);
       const rawXMin = Math.min(panelX1, panelX2);
       const rawXMax = Math.max(panelX1, panelX2);
-      const rawYMin = openConnection?.clearY.yMinMm ?? ownVertical.yMinMm;
-      const rawYMax = openConnection?.clearY.yMaxMm ?? ownVertical.yMaxMm;
+      const rawYMin = openConnection?.clearY?.yMinMm ?? ownVertical.yMinMm;
+      const rawYMax = openConnection?.clearY?.yMaxMm ?? ownVertical.yMaxMm;
 
       const xMinMm = Math.max(rawXMin, 0);
       const xMaxMm = Math.min(rawXMax, lengthMm);
@@ -705,15 +747,10 @@ function derivePanelContents(
         // legacy case `openConnection` is undefined and each half is treated
         // as its own independent door, hinge and all.
         //
-        // Which half is canonical for an aligned pair must be a rule that
-        // agrees with itself when evaluated from either side, so it can't
-        // depend on iteration/object order — string comparison against the
-        // partner id is deterministic and symmetric (exactly one of the two
-        // ids is lexically smaller).
-        const partnerId = object.connectsToObjectId;
-        const isCanonicalSide =
-          !openConnection || (partnerId !== undefined && object.id < partnerId);
-        if (isCanonicalSide) {
+        // Which half is canonical must agree with itself from either side, so
+        // it is decided once where the connection is built (drawsLeaf): the
+        // smaller id of a pair, the stored face of a through opening.
+        if (!openConnection || openConnection.drawsLeaf) {
           leaf = { hingeAtMinX };
         }
       }

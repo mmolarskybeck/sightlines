@@ -446,6 +446,12 @@ export function getSurface(floor: FloorPlan, surfaceId: string): SurfaceView | n
   return views(floor).surfaceById.get(surfaceId) ?? null;
 }
 
+// True when the id names a partition face. Ask this, never the id's spelling:
+// from v10 every room face is spelled `W#a` / `W#b` as well.
+export function isPartitionSurface(floor: FloorPlan, surfaceId: string): boolean {
+  return getSurface(floor, surfaceId)?.kind === "partition";
+}
+
 // The surfaces of one room: its boundary, then its partition faces.
 export function getRoomSurfaces(floor: FloorPlan, roomId: string): SurfaceView[] {
   const room = getRoom(floor, roomId);

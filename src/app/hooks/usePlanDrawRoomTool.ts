@@ -7,7 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent
 } from "react";
 import type { Vector2 } from "../../domain/geometry/dragResize";
-import type { FloorWall } from "../../domain/geometry/planObjects";
+import type { SurfaceView } from "../../domain/floorplan/floorViews";
 import { isSimplePolygon, type Point } from "../../domain/geometry/polygon";
 import { snapDrawPointToRooms, type DrawRoomSnap } from "../../domain/geometry/drawSnapping";
 import {
@@ -31,7 +31,7 @@ const MIN_DRAW_SPACING_MM = 10;
 export function usePlanDrawRoomTool(options: {
   drawRoomActive: boolean;
   toSvgMm: (clientX: number, clientY: number) => Vector2 | null;
-  floorWallsForTool: FloorWall[];
+  floorWallsForTool: SurfaceView[];
   snapThresholdMm: number;
   pixelsPerMm: number;
   snapDrawPoint: (pointerMm: Vector2, prev: Vector2 | null, shiftKey: boolean) => Vector2;

@@ -3,7 +3,7 @@ import {
   getPlacedRoomBounds,
   getRectangleRoomDimensions,
 } from "../../../domain/geometry/walls";
-import { getHangableSurfaces } from "../../../domain/floorplan/floorViews";
+import { getHangableSurfaces, isPartitionSurface } from "../../../domain/floorplan/floorViews";
 import {
   effectivePlacementForm,
   type PlacementForm
@@ -35,7 +35,7 @@ import type {
   WallTextWallObject
 } from "../../../domain/project";
 import { shelfCenterYMmForTop } from "../../../domain/geometry/shelfGlyphs";
-import { faceWallId, parseFaceWallId } from "../../../domain/geometry/freestandingWalls";
+import { faceWallId } from "../../../domain/geometry/freestandingWalls";
 import { getPartitionClearances } from "../../../domain/geometry/partitionSpacing";
 import { isMonitorArtwork } from "../../../domain/geometry/monitorGlyphs";
 import { COMPASS_WALL_NAMES } from "../../../domain/geometry/createRoom";
@@ -1297,7 +1297,7 @@ export function InspectorPane({
                 selectedWallRoomPlacement !== null &&
                 selectedWallRoomPlacement.room.walls.length ===
                   COMPASS_WALL_NAMES.length &&
-                parseFaceWallId(selectedWall.id) === null
+                !isPartitionSurface(project.floor, selectedWall.id)
               }
               centerlineMm={project.defaultCenterlineHeightMm}
               changedWallNames={getWallNames(

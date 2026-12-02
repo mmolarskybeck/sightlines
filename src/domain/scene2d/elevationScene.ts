@@ -113,6 +113,9 @@ export type ElevationSceneOpening = {
   centerMm: ArtworkCenterMm;
   sizeMm: ArtworkSizeMm;
   outOfBounds: boolean;
+  // Stored on the wall's other face and drawn here through the wall
+  // (throughOpenings). Read-only on this face: never dragged or selected here.
+  through?: true;
 };
 
 export type ElevationSceneWallText = {
@@ -477,6 +480,10 @@ export type ElevationSceneOptions = {
   // dropping the partition that face belongs to, which would otherwise project
   // its own thickness onto itself.
   partitions?: FloorPartition[];
+  // Doors and windows stored on this wall's other face, already in this
+  // face's frame (throughOpenings). Emitted after the stored openings, with
+  // `through: true`.
+  throughOpenings?: readonly WallObject[];
   wallStartFloorMm?: Point;
   wallEndFloorMm?: Point;
 };
@@ -495,6 +502,7 @@ export function buildElevationScene(
     floorSupports,
     floorArtworks,
     partitions,
+    throughOpenings,
     wallStartFloorMm,
     wallEndFloorMm
   } = options;
@@ -567,6 +575,13 @@ export function buildElevationScene(
       );
       openings.push({ object, centerMm, sizeMm, outOfBounds });
     }
+  }
+  for (const object of throughOpenings ?? []) {
+    if (object.kind !== "door" && object.kind !== "window") continue;
+    const centerMm = { xMm: object.xMm, yMm: object.yMm };
+    const sizeMm = { widthMm: object.widthMm, heightMm: object.heightMm };
+    const outOfBounds = isArtworkOutOfWallBounds(wallLengthMm, wallHeightMm, centerMm, sizeMm);
+    openings.push({ object, centerMm, sizeMm, outOfBounds, through: true });
   }
 
   // Floor-case ghosts: project each supplied floor case onto this wall's

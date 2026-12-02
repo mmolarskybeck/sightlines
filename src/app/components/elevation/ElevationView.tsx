@@ -95,6 +95,7 @@ import {
   type MoveDragState
 } from "./useElevationMoveDrag";
 import { getPartitions, getRoom, getSurface } from "../../../domain/floorplan/floorViews";
+import { throughOpenings } from "../../../domain/floorplan/throughOpenings";
 
 // Re-exported for backward compatibility — this used to be defined here,
 // and nothing outside this file depends on the distinction between "defined
@@ -469,7 +470,10 @@ export function ElevationView({
     wallHeightMm,
     centerlineMm,
     artworksById,
-    ...(floorGhostInputs ?? {})
+    ...(floorGhostInputs ?? {}),
+    ...(wallId && floorPlan
+      ? { throughOpenings: throughOpenings(floorPlan, wallObjects, wallId) }
+      : {})
   });
   // ONE gate for the "Ghosts" toggle, applied to the scene OUTPUT rather than
   // its inputs: the scene has to keep building partition profiles either way so
@@ -527,7 +531,8 @@ export function ElevationView({
   );
   const wallObjectsOnThisWall: WallObject[] = [
     ...elevationScene.artworks.map((entry) => entry.object),
-    ...elevationScene.openings.map((entry) => entry.object),
+    // Through openings are drawn only: they belong to the other face.
+    ...elevationScene.openings.filter((entry) => !entry.through).map((entry) => entry.object),
     ...elevationScene.wallTexts.map((entry) => entry.object),
     ...elevationScene.cases.map((entry) => entry.object),
     ...elevationScene.shelves.flatMap((entry) => {
@@ -1075,8 +1080,8 @@ export function ElevationView({
             />
           );
         })}
-        {elevationScene.openings.map(({ object: opening, centerMm, sizeMm, outOfBounds }) => {
-          const previewCenter = previewCenterById.get(opening.id);
+        {elevationScene.openings.map(({ object: opening, centerMm, sizeMm, outOfBounds, through }) => {
+          const previewCenter = through ? undefined : previewCenterById.get(opening.id);
           const center = previewCenter ?? centerMm;
           const size = sizeMm;
 
@@ -1091,6 +1096,7 @@ export function ElevationView({
               }
               isSelected={
                 !exportMode &&
+                !through &&
                 (selectedOpeningId === opening.id || selectedObjectIds.includes(opening.id))
               }
               kind={opening.kind}
@@ -1115,10 +1121,12 @@ export function ElevationView({
                   event.stopPropagation();
                   return;
                 }
+                // Its x here is mirrored; a drag would write it to the other face.
+                if (through) return;
                 beginMoveDrag(opening, event);
               }}
               onSelect={(event) => {
-                if (canvasToolArmed) return;
+                if (canvasToolArmed || through) return;
                 if (consumeSelectSuppression()) return;
                 if (onSelectObject) {
                   onSelectObject(opening.id, {

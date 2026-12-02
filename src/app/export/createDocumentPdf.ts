@@ -83,6 +83,7 @@ import {
 } from "./pdf/dimensionLines";
 import { getPartitions, getSurfaces } from "../../domain/floorplan/floorViews";
 import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
+import { throughOpenings } from "../../domain/floorplan/throughOpenings";
 
 export type RenderSavedView = (
   view: SavedView,
@@ -451,6 +452,7 @@ export async function createDocumentPdf(
         floorSupports: elevationFloorSupports,
         floorArtworks: elevationFloorArtworks,
         partitions: elevationPartitions,
+        throughOpenings: throughOpenings(input.project.floor, input.project.wallObjects, wall.id),
         wallStartFloorMm: {
           xMm: wall.start.xMm + placement.offsetXMm,
           yMm: wall.start.yMm + placement.offsetYMm

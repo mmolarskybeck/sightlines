@@ -1,6 +1,6 @@
 import type { Project, Room, RoomPlacement, Wall } from "../project";
 import { clearOpeningPartners, includePairedOpenings } from "../placement/openingPairs";
-import { parseFaceWallId } from "./freestandingWalls";
+import { isPartitionSurface } from "../floorplan/floorViews";
 import { getFloorWalls } from "./planObjects";
 import { splitWall } from "./reshapeRoom";
 import { findSharedBoundary, type SharedBoundary } from "./sharedWalls";
@@ -132,7 +132,7 @@ export function isWallOpen(project: Project, wallId: string): boolean {
 // action funnels through. Partition faces are always hangable; only perimeter
 // walls can be opened.
 export function isHangableWall(project: Project, wallId: string): boolean {
-  if (parseFaceWallId(wallId) !== null) return true;
+  if (isPartitionSurface(project.floor, wallId)) return true;
   return !isWallOpen(project, wallId);
 }
 
@@ -149,7 +149,7 @@ export function getOpenWallIds(project: Project): Set<string> {
 export function getWallOpenEligibility(project: Project, wallId: string): WallOpenEligibility {
   // Partitions are deleted, never opened — they are a different entity with a
   // different action, and their faces are derived ids that own no flag.
-  if (parseFaceWallId(wallId) !== null) return { status: "blocked", reason: "partition-face" };
+  if (isPartitionSurface(project.floor, wallId)) return { status: "blocked", reason: "partition-face" };
 
   const found = findWall(project, wallId);
   if (!found) return { status: "blocked", reason: "missing" };

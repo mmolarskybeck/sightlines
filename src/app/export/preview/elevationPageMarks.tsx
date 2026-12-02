@@ -41,6 +41,7 @@ import {
 import { gridMarks } from "./planPageMarks";
 import { getPartitions } from "../../../domain/floorplan/floorViews";
 import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
+import { throughOpenings } from "../../../domain/floorplan/throughOpenings";
 
 export function elevationPageMarks(
   scene: ElevationScene,
@@ -550,6 +551,7 @@ export function buildElevationForPage(
     floorCases,
     floorArtworks,
     partitions,
+    throughOpenings: throughOpenings(project.floor, project.wallObjects, wall.id),
     wallStartFloorMm: {
       xMm: wall.start.xMm + placement.offsetXMm,
       yMm: wall.start.yMm + placement.offsetYMm

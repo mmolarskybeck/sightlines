@@ -22,7 +22,6 @@ import type {
 } from "../domain/project";
 import { isDegeneratePose, resolveSavedViewRoomLabel } from "../domain/savedViews";
 import { hasDefaultWallNames } from "../domain/geometry/createRoom";
-import { parseFaceWallId } from "../domain/geometry/freestandingWalls";
 import { readDropboxShareUrl } from "./cloud/dropboxShare";
 import { CLOUD_BACKUP_CONFIGURED } from "./cloud/configured";
 import { IndexedDbAssetRepository } from "../domain/repositories/indexedDbAssetRepository";
@@ -690,7 +689,7 @@ export function App() {
               roomName: room.name,
               lengthMm: wall.lengthMm,
               heightMm: wall.heightMm,
-              kind: parseFaceWallId(wall.id)
+              kind: wall.kind === "partition"
                 ? ("partition-face" as const)
                 : ("perimeter" as const),
               // Open walls stay in the switcher on purpose — navigating to one

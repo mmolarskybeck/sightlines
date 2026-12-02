@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canCloseOnWall, snapDrawPointToRooms } from "./drawSnapping";
-import type { FloorWall } from "./planObjects";
+import type { SurfaceView } from "../floorplan/floorViews";
 import type { Point } from "../snapping/resolveSnap";
 
 // Minimal FloorWall: snapDrawPointToRooms / canCloseOnWall only read id,
@@ -10,14 +10,16 @@ import type { Point } from "../snapping/resolveSnap";
 function wall(
   id: string,
   startFloorMm: Point,
-  endFloorMm: Point
-): FloorWall {
+  endFloorMm: Point,
+  kind: SurfaceView["kind"] = "boundary"
+): SurfaceView {
   return {
     id,
+    kind,
     startFloorMm,
     endFloorMm,
     lengthMm: Math.hypot(endFloorMm.xMm - startFloorMm.xMm, endFloorMm.yMm - startFloorMm.yMm)
-  } as unknown as FloorWall;
+  } as unknown as SurfaceView;
 }
 
 // A 2000mm horizontal wall from (0,0) to (2000,0).
@@ -61,13 +63,18 @@ describe("snapDrawPointToRooms", () => {
   });
 
   it("never snaps to partition faces (perimeter walls only)", () => {
-    const faceA = wall("room-a-partition-1#a", { xMm: 0, yMm: 0 }, { xMm: 2000, yMm: 0 });
+    const faceA = wall("room-a-partition-1#a", { xMm: 0, yMm: 0 }, { xMm: 2000, yMm: 0 }, "partition");
     const result = snapDrawPointToRooms({ xMm: 1000, yMm: 10 }, [faceA], 100);
     expect(result).toBeNull();
   });
 
+  it("snaps to a room face spelled W#a (every room face from v10)", () => {
+    const face = wall("w1#a", { xMm: 0, yMm: 0 }, { xMm: 2000, yMm: 0 });
+    expect(snapDrawPointToRooms({ xMm: 1000, yMm: 10 }, [face], 100)?.wallId).toBe("w1#a");
+  });
+
   it("still snaps to a perimeter wall even when a partition face is closer", () => {
-    const face = wall("room-a-partition-1#b", { xMm: 1000, yMm: 5 }, { xMm: 1000, yMm: 5 });
+    const face = wall("room-a-partition-1#b", { xMm: 1000, yMm: 5 }, { xMm: 1000, yMm: 5 }, "partition");
     const result = snapDrawPointToRooms({ xMm: 1000, yMm: 8 }, [face, horizontal], 100);
     expect(result?.wallId).toBe("room-a-wall-1");
     expect(result?.kind).toBe("edge");

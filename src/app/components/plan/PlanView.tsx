@@ -41,10 +41,7 @@ import {
   type Artwork,
   type ReferenceMeasurement
 } from "../../../domain/project";
-import {
-  parseFaceWallId,
-  roomIdContainingPoint
-} from "../../../domain/geometry/freestandingWalls";
+import { roomIdContainingPoint } from "../../../domain/geometry/freestandingWalls";
 import { computePartitionChainsFloor } from "../../../domain/geometry/partitionChains";
 import type { Point } from "../../../domain/geometry/polygon";
 import { PEDESTAL_MIN_FOOTPRINT_MM } from "../../../domain/geometry/supportGlyphs";
@@ -693,7 +690,7 @@ export function PlanView({
       // Only doors/windows are barred from partition faces (spec §6.1); blocked
       // zones AND wall text may sit on either face.
       activeTool === "door" || activeTool === "window"
-        ? floorWallsForTool.filter((wall) => parseFaceWallId(wall.id) === null)
+        ? floorWallsForTool.filter((wall) => wall.kind !== "partition")
         : floorWallsForTool,
     [floorWallsForTool, activeTool]
   );

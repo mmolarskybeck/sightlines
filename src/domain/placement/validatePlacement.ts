@@ -3,6 +3,7 @@ import type { Project, WallObject } from "../project";
 import { doWallObjectsOverlap } from "./collision";
 import { getOverlapRule } from "./overlapPolicy";
 import { getSurfaces } from "../floorplan/floorViews";
+import { sameSurfaceObjects, throughCopyOf } from "../floorplan/throughOpenings";
 
 export type PlacementWarning = {
   id: string;
@@ -89,7 +90,11 @@ function validateWallObjects(project: Project, wallObjects: WallObject[]): Place
 
     return [
       ...validateWallObjectBounds(wallObject, wall.lengthMm, wall.heightMm),
-      ...validateWallObjectCollisions(wallObject, project.wallObjects)
+      ...validateWallObjectCollisions(
+        wallObject,
+        sameSurfaceObjects(project.floor, project.wallObjects, wallObject.wallId, wallObject.kind)
+      ),
+      ...validateFarFaceCollisions(project, wallObject)
     ];
   });
 }
@@ -150,6 +155,29 @@ function validateWallObjectCollisions(
         overridable
       };
     });
+}
+
+// A door or window also occupies its wall's other face: check its through copy
+// against the furniture stored there (artwork, wall text, cases, shelves),
+// reported on the door. Openings and blocked zones stored there are skipped:
+// the near-face check already met them (sameSurfaceObjects).
+function validateFarFaceCollisions(
+  project: Project,
+  wallObject: WallObject
+): PlacementWarning[] {
+  const copy = throughCopyOf(project.floor, project.wallObjects, wallObject.id);
+  if (!copy) return [];
+  const farObjects = project.wallObjects.filter(
+    (other) =>
+      other.wallId === copy.wallId &&
+      other.kind !== "door" &&
+      other.kind !== "window" &&
+      other.kind !== "blocked-zone"
+  );
+  return validateWallObjectCollisions(copy, farObjects).map((warning) => ({
+    ...warning,
+    wallId: wallObject.wallId
+  }));
 }
 
 function collisionMessage(a: WallObject, b: WallObject): string {

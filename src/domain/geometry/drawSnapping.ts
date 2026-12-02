@@ -6,8 +6,8 @@
 // geometryUtils): only the two things the draw tool needs — "snap the cursor
 // to nearby room geometry" and "may this click close the loop onto a wall?".
 
-import { parseFaceWallId } from "./freestandingWalls";
 import { projectPointToWall, type FloorWall } from "./planObjects";
+import type { SurfaceView } from "../floorplan/floorViews";
 import type { Point } from "../snapping/resolveSnap";
 
 // A point pulled onto an existing room's perimeter: `vertex` means the exact
@@ -30,11 +30,11 @@ const CLOSE_ON_WALL_TOLERANCE_MM = 1;
 // the corner rather than sliding along the wall. Ties break deterministically:
 // vertex-over-edge first, then distance, then wallId.localeCompare — never
 // array iteration order. Partition faces are NEVER snap targets (only
-// parseFaceWallId(id) === null perimeter walls); a new room shares perimeter
+// kind "boundary" surfaces); a new room shares perimeter
 // walls, not the thick slabs floating inside a room.
 export function snapDrawPointToRooms(
   pointMm: Point,
-  walls: FloorWall[],
+  walls: readonly SurfaceView[],
   thresholdMm: number
 ): DrawRoomSnap | null {
   // rank 0 = vertex, rank 1 = edge (lower wins).
@@ -58,7 +58,7 @@ export function snapDrawPointToRooms(
   };
 
   for (const wall of walls) {
-    if (parseFaceWallId(wall.id) !== null) continue; // perimeter walls only
+    if (wall.kind === "partition") continue; // perimeter walls only
 
     for (const endpoint of [wall.startFloorMm, wall.endFloorMm]) {
       consider({

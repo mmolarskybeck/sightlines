@@ -1,4 +1,5 @@
-import { parseFaceWallId } from "../../domain/geometry/freestandingWalls";
+import { isPartitionSurface } from "../../domain/floorplan/floorViews";
+import { sameSurfaceObjects } from "../../domain/floorplan/throughOpenings";
 import { areSharedBoundaryWalls, sameDoorLeaf } from "../../domain/geometry/sharedWalls";
 import { newId } from "../../domain/id";
 import {
@@ -127,8 +128,11 @@ export function createOpeningPlacementSlice(
     const wall = getProjectWalls(project).find((candidate) => candidate.id === target.wallId);
     if (!wall) return null;
 
-    const sameWallObjects = project.wallObjects.filter(
-      (object) => object.wallId === target.wallId
+    const sameWallObjects = sameSurfaceObjects(
+      project.floor,
+      project.wallObjects,
+      target.wallId,
+      target.kind
     );
     return getOpeningLegalSpan(target, sameWallObjects, wall.lengthMm);
   }
@@ -232,7 +236,7 @@ export function createOpeningPlacementSlice(
 
       // Doors/windows can't be placed on a partition face in v1 (spec §2/§6.1);
       // blocked zones can. This guard backs up the plan tool's candidate filter.
-      if (kind !== "blocked-zone" && parseFaceWallId(wallId) !== null) {
+      if (kind !== "blocked-zone" && isPartitionSurface(project.floor, wallId)) {
         set({ error: "Doors and windows can't be placed on a partition." });
         return;
       }
@@ -679,7 +683,7 @@ export function createOpeningPlacementSlice(
       if (refuseOpenWall(project, placement.wallId)) return;
 
       // Doors/windows can't land on a partition face in v1 (spec §2/§6.1).
-      if (kind !== "blocked-zone" && parseFaceWallId(placement.wallId) !== null) {
+      if (kind !== "blocked-zone" && isPartitionSurface(project.floor, placement.wallId)) {
         set({ error: "Doors and windows can't be placed on a partition." });
         return;
       }
@@ -786,7 +790,7 @@ export function createOpeningPlacementSlice(
       // Doors and windows remain disallowed on partition faces in elevation,
       // matching the plan insertion rules. Blocked zones are annotations and
       // can be placed on either face.
-      if (kind !== "blocked-zone" && parseFaceWallId(wallId) !== null) {
+      if (kind !== "blocked-zone" && isPartitionSurface(project.floor, wallId)) {
         set({ error: "Doors and windows can’t be placed on a partition." });
         return;
       }

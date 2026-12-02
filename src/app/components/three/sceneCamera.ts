@@ -1,6 +1,6 @@
 import { Box3, MathUtils, Plane, Vector2, Vector3 } from "three";
 import { effectiveFraming, getArtworkOuterDimensionsMm } from "../../../domain/framing";
-import { parseFaceWallId } from "../../../domain/geometry/freestandingWalls";
+import { parseSurfaceId } from "../../../domain/floorplan/surfaceId";
 import {
   wallInwardNormal,
   type Room3d,
@@ -202,10 +202,7 @@ export function eyeLevelView(
   // Belt-and-braces exclusion: the viewed wall sits AT the target (t≈1, which
   // the occluder test already rejects), and a viewed partition face's own
   // slab sits behind the ray start.
-  const faceRef = parseFaceWallId(wall.wallId);
-  const exclude = new Set(
-    faceRef ? [wall.wallId, faceRef.freestandingWallId] : [wall.wallId]
-  );
+  const exclude = new Set([wall.wallId, parseSurfaceId(wall.wallId).wallId]);
   const ghostedIds = new Set(
     sightlineOccluders(cameraFloor, targetFloor, sceneSightlineSegments(scene), exclude)
   );

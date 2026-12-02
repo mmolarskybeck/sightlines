@@ -1,4 +1,5 @@
-import { parseFaceWallId, type FloorPartition } from "../geometry/freestandingWalls";
+import type { FloorPartition } from "../geometry/freestandingWalls";
+import { parseSurfaceId } from "../floorplan/surfaceId";
 import type { Point } from "../geometry/polygon";
 import type { WallObjectBase } from "../project";
 import { getPartitions, getSurface } from "../floorplan/floorViews";
@@ -37,7 +38,8 @@ export function selectElevationPartitions(
   partitions: readonly FloorPartition[],
   target: { roomId: string; wallId: string }
 ): FloorPartition[] {
-  const ownFreestandingWallId = parseFaceWallId(target.wallId)?.freestandingWallId;
+  // A bare id is a room wall, which no partition shares.
+  const ownFreestandingWallId = parseSurfaceId(target.wallId).wallId;
   return partitions.filter(
     (partition) =>
       partition.roomId === target.roomId &&

@@ -40,6 +40,29 @@ function room(
   });
 }
 
+// A partition "partition-1" across the middle of the room.
+function withPartition(placement: RoomPlacement): RoomPlacement {
+  return {
+    ...placement,
+    room: {
+      ...placement.room,
+      freestandingWalls: [
+        {
+          id: "partition-1",
+          roomId: placement.roomId,
+          name: "Partition 1",
+          startXMm: 1000,
+          startYMm: 1500,
+          endXMm: 3000,
+          endYMm: 1500,
+          heightMm: 2500,
+          thicknessMm: 100
+        }
+      ]
+    }
+  };
+}
+
 function project(rooms: RoomPlacement[], overrides: Partial<Project> = {}): Project {
   return {
     id: "project",
@@ -225,7 +248,7 @@ describe("getWallOpenEligibility", () => {
   });
 
   it("blocks a partition face and an already-open wall", () => {
-    const p = project([room("room-a", 0)]);
+    const p = project([withPartition(room("room-a", 0))]);
     expect(getWallOpenEligibility(p, "partition-1#a")).toEqual({
       status: "blocked",
       reason: "partition-face"
@@ -529,7 +552,7 @@ describe("open-wall placement advisory", () => {
 
 describe("isHangableWall", () => {
   it("is false only for an open perimeter wall", () => {
-    const p = project([room("room-a", 0)]);
+    const p = project([withPartition(room("room-a", 0))]);
     const opened = openedProject(openWallInProject(p, A_NORTH)).project;
 
     expect(isHangableWall(opened, A_NORTH)).toBe(false);

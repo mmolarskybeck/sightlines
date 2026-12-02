@@ -17,7 +17,6 @@ import {
   duplicateFreestandingWallEdit,
   faceWallIdsOf,
   moveFreestandingEndpoint as moveFreestandingEndpointEdit,
-  parseFaceWallId,
   moveFreestandingWall as moveFreestandingWallEdit,
   roomIdContainingPoint,
   rotateFreestandingWall as rotateFreestandingWallEdit,
@@ -49,6 +48,7 @@ import { getFirstWall } from "../projectWalls";
 import type { AppState, EditExtras } from "../store";
 import { NO_SELECTION, selectionWrite, type Selection } from "./selectionSlice";
 import { writeLegacyRooms, selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
+import { isPartitionSurface } from "../../domain/floorplan/floorViews";
 
 export type RoomGeometrySliceActions = {
   renameRoom: (roomId: string, name: string) => Promise<void>;
@@ -178,7 +178,7 @@ export function createRoomGeometrySlice(
       if (!project || trimmed.length === 0) return;
       // Partition faces are derived — their names come from the freestanding
       // wall, so there is no stored string here to rename.
-      if (parseFaceWallId(wallId) !== null) return;
+      if (isPartitionSurface(project.floor, wallId)) return;
 
       const wall = selectLegacyFloor(project).rooms
         .flatMap((placement) => placement.room.walls)
@@ -201,7 +201,7 @@ export function createRoomGeometrySlice(
 
     async setRoomNorthWall(roomId, wallId) {
       const project = get().project;
-      if (!project || parseFaceWallId(wallId) !== null) return;
+      if (!project || isPartitionSurface(project.floor, wallId)) return;
 
       const roomPlacement = selectLegacyFloor(project).rooms.find(
         (placement) => placement.roomId === roomId

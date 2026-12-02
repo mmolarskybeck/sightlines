@@ -2,6 +2,7 @@ import type { WallWithGeometry } from "../geometry/walls";
 import type { Project } from "../project";
 import { findFreeOpeningCenterXMm } from "./createOpening";
 import { isBlockingKind } from "./overlapPolicy";
+import { sameSurfaceObjects } from "../floorplan/throughOpenings";
 
 // "Is this slot on this wall clear of a forbidden opening×opening overlap?"
 //
@@ -28,11 +29,16 @@ export function isOpeningSlotFree(
   // or blocked-zone), so per getOverlapRule (overlapPolicy.ts) only other
   // blocking-kind objects can forbid its slot — artwork, wall text and cases
   // never do, even when they physically sit in it.
-  const sameWallOpenings = project.wallObjects.filter(
-    (object) =>
-      object.wallId === wall.id &&
-      isBlockingKind(object.kind) &&
-      object.id !== ignoreOpeningId
+  // Openings and blocked zones on the wall's other face block this one too
+  // (throughOpenings). Every caller tests a door or window (the opening-pair
+  // code, removed in 3d-3), hence "door".
+  const sameWallOpenings = sameSurfaceObjects(
+    project.floor,
+    project.wallObjects,
+    wall.id,
+    "door"
+  ).filter(
+    (object) => isBlockingKind(object.kind) && object.id !== ignoreOpeningId
   );
   const freeXMm = findFreeOpeningCenterXMm({
     preferredXMm: xMm,
