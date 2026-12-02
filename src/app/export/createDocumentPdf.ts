@@ -13,9 +13,7 @@ import {
 } from "../../domain/framing";
 import { ellipsizeText } from "./checklistPdf/layout";
 import { getRoomPlaceableWalls } from "../../domain/geometry/placeableWalls";
-import { getFloorPartitions } from "../../domain/geometry/freestandingWalls";
 import { selectElevationPartitions } from "../../domain/placement/partitionNeighbors";
-import { getFloorWalls } from "../../domain/geometry/planObjects";
 import { isPointInPolygon } from "../../domain/geometry/polygon";
 import { derivePlanSceneGaps } from "../../domain/dimensions/planDimensions";
 import type {
@@ -83,6 +81,7 @@ import {
   drawElevationDimensions,
   drawPlanSceneDimensions
 } from "./pdf/dimensionLines";
+import { getPartitions, getSurfaces } from "../../domain/floorplan/floorViews";
 import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 export type RenderSavedView = (
@@ -355,7 +354,7 @@ export async function createDocumentPdf(
         // neighbor gaps, from the same shared engine (via derivePlanSceneGaps).
         // Wall lengths sit OUTSIDE the room; these sit INSIDE, so the two layers
         // stay legible together. Same `unit` threads through both.
-        const roomWalls = getFloorWalls(selectLegacyFloor(input.project)).filter(
+        const roomWalls = getSurfaces(input.project.floor).filter(
           (wall) => wall.roomId === manifestPage.roomId
         );
         const planGaps = derivePlanSceneGaps({
@@ -375,7 +374,7 @@ export async function createDocumentPdf(
           // derivation (same pair the elevation page applies), so a partition
           // near a wall splits that wall's spacing chain here exactly as it
           // does on the elevation and in the app's plan view.
-          partitions: getFloorPartitions(selectLegacyFloor(input.project))
+          partitions: getPartitions(input.project.floor)
         });
         drawPlanSceneDimensions(
           page,
@@ -437,7 +436,7 @@ export async function createDocumentPdf(
       // IS a partition face, its own partition is dropped so it can't project
       // its thickness onto itself. Same two gates the canvas applies.
       const elevationPartitions = selectElevationPartitions(
-        getFloorPartitions(selectLegacyFloor(input.project)),
+        getPartitions(input.project.floor),
         { roomId: manifestPage.roomId, wallId: wall.id }
       );
       const scene = buildElevationScene(input.project.wallObjects, {

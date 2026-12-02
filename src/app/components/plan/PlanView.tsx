@@ -9,9 +9,7 @@ import {
 } from "react";
 import { type Vector2 } from "../../../domain/geometry/dragResize";
 import { applyPlanPreview, type PlanPreview } from "../../../domain/geometry/planPreview";
-import { getFloorBounds } from "../../../domain/geometry/walls";
 import {
-  getPlaceableFloorWalls,
   getWallObjectPlanRect,
   WALL_OBJECT_PLAN_DEPTH_MM,
   type PlanRect
@@ -44,7 +42,6 @@ import {
   type ReferenceMeasurement
 } from "../../../domain/project";
 import {
-  getFloorPartitions,
   parseFaceWallId,
   roomIdContainingPoint
 } from "../../../domain/geometry/freestandingWalls";
@@ -120,6 +117,7 @@ import {
 } from "../../../domain/dimensions/planDimensions";
 import type { FloorObjectRotateDragState, ToolGhostState } from "./types";
 import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
+import { getFloorPlanBounds, getHangableSurfaces, getPartitions } from "../../../domain/floorplan/floorViews";
 
 // Selected-room resize handle size in screen pixels.
 const SELECTED_HANDLE_PX = 10;
@@ -479,7 +477,7 @@ export function PlanView({
       onSelectFreestandingWall
     })
   });
-  const bounds = getFloorBounds(selectLegacyFloor(project));
+  const bounds = getFloorPlanBounds(project.floor);
   const padding = getPlanViewPaddingMm(bounds);
   // All px/mm thresholds derive from the current zoomed viewBox.
   const contentBounds = clampFitExtent(bounds, padding);
@@ -683,7 +681,7 @@ export function PlanView({
   // rendering and hit-testing read planScene, not this list, so an open wall
   // stays clickable for selection and restore.
   const floorWallsForTool = useMemo(
-    () => getPlaceableFloorWalls(selectLegacyFloor(project)),
+    () => getHangableSurfaces(project.floor),
     [project.floor]
   );
   // The door/window armed tools capture the nearest wall at any distance, so
@@ -1022,7 +1020,7 @@ export function PlanView({
   // rather than running through it (the room and own-face gates are the
   // derivation's, matching the elevation).
   const floorPartitions = useMemo(
-    () => getFloorPartitions(selectLegacyFloor(project)),
+    () => getPartitions(project.floor),
     [project.floor]
   );
   const planGapLines = useMemo<PlanGapLine[]>(

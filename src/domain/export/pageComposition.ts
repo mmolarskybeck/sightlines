@@ -14,7 +14,7 @@ import type {
   DocumentPaperSize,
   EffectiveDocumentSettings
 } from "./documentSettings";
-import { selectLegacyFloor } from "../floorplan/legacyFloor";
+import { getRoom, getRoomSurfaces } from "../floorplan/floorViews";
 
 export type DocumentOrientation = "portrait" | "landscape";
 
@@ -381,12 +381,10 @@ export function deriveDocumentPageManifest(
 
   if (settings.sections.elevations) {
     for (const roomChoice of settings.rooms) {
-      const placement = selectLegacyFloor(project).rooms.find(
-        (candidate) => candidate.roomId === roomChoice.roomId
-      );
-      if (!placement) continue;
+      const room = getRoom(project.floor, roomChoice.roomId);
+      if (!room) continue;
       const wallsById = new Map(
-        getRoomPlaceableWalls(placement.room).map((wall) => [wall.id, wall])
+        getRoomSurfaces(project.floor, room.id).map((wall) => [wall.id, wall])
       );
       for (const wallChoice of roomChoice.walls) {
         if (!wallChoice.included) continue;

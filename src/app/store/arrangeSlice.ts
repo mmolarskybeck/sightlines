@@ -15,7 +15,6 @@ import { getProjectWalls } from "../projectWalls";
 import type { AppState, EditExtras } from "../store";
 import { getArrangeEligibility } from "./arrangeEligibility";
 import { objectIdsOf } from "./selectionSlice";
-import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
 
 // Transient previews are not persisted or undoable. Accepting creates one undo
 // entry; cancelling drops the session without touching the project.
@@ -213,7 +212,7 @@ export function createArrangeSlice(
               wallObject.wallId === wall.id && !selectedIds.includes(wallObject.id)
           )
           .map(withResolvedArtworkFootprint),
-        ...derivePartitionNeighborShimsForFloorWall(selectLegacyFloor(project), wall.id)
+        ...derivePartitionNeighborShimsForFloorWall(project.floor, wall.id)
       ];
       const openZoneBoundsMm = getOpenSpaceBounds(members, others, wall.lengthMm);
       // Default to the open zone only when neighbors bound the group.
@@ -420,7 +419,7 @@ export function createArrangeSlice(
               wallObject.wallId === wall.id && !selectedIds.includes(wallObject.id)
           )
           .map(withResolvedArtworkFootprint),
-        ...derivePartitionNeighborShimsForFloorWall(selectLegacyFloor(project), wall.id)
+        ...derivePartitionNeighborShimsForFloorWall(project.floor, wall.id)
       ];
 
       // A live session already froze its targets; reusing them keeps the button

@@ -107,10 +107,14 @@ describe("getProjectPlaceableWalls", () => {
 
     const placeable = getProjectPlaceableWalls(project);
 
-    expect(placeable).toEqual([
-      ...getRoomPlaceableWalls(roomA),
-      ...getRoomPlaceableWalls(selectLegacyFloor(project).rooms[1].room)
-    ]);
+    // The surfaces carry extra fields (kind, side, floor-space ends); the
+    // legacy wall fields must match exactly.
+    expect(placeable).toEqual(
+      [
+        ...getRoomPlaceableWalls(roomA),
+        ...getRoomPlaceableWalls(selectLegacyFloor(project).rooms[1].room)
+      ].map((wall) => expect.objectContaining(wall))
+    );
     expect(placeable).toHaveLength(6 + 4);
   });
 });

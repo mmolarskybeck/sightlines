@@ -9,7 +9,6 @@ import { monitorElevationGlyph } from "../../../domain/geometry/monitorGlyphs";
 import { supportElevationGlyph } from "../../../domain/geometry/supportGlyphs";
 import { doorElevationGlyph } from "../../../domain/geometry/doorGlyphs";
 import { getRoomPlaceableWalls } from "../../../domain/geometry/placeableWalls";
-import { getFloorPartitions } from "../../../domain/geometry/freestandingWalls";
 import { selectElevationPartitions } from "../../../domain/placement/partitionNeighbors";
 import { isPointInPolygon } from "../../../domain/geometry/polygon";
 import {
@@ -40,6 +39,7 @@ import {
   type Transform
 } from "./previewStyle";
 import { gridMarks } from "./planPageMarks";
+import { getPartitions } from "../../../domain/floorplan/floorViews";
 import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 
 export function elevationPageMarks(
@@ -536,7 +536,7 @@ export function buildElevationForPage(
   );
   // Same two partition gates createDocumentPdf applies: room-owned, minus the
   // partition this page's own face belongs to.
-  const partitions = selectElevationPartitions(getFloorPartitions(selectLegacyFloor(project)), {
+  const partitions = selectElevationPartitions(getPartitions(project.floor), {
     roomId: page.roomId,
     wallId: wall.id
   });

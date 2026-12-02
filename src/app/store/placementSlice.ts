@@ -2,8 +2,6 @@ import { toast } from "sonner";
 import { isMonitorArtwork, monitorBoxSizeMm } from "../../domain/geometry/monitorGlyphs";
 import {
   findNearestWall,
-  getFloorWalls,
-  getPlaceableFloorWalls,
   getWallObjectPlanRect
 } from "../../domain/geometry/planObjects";
 import {
@@ -76,7 +74,7 @@ export {
   SHARED_OPENING_OFF_BOUNDARY_MESSAGE,
   sharedOpeningRefusalMessage
 } from "./placementMessages";
-import { selectLegacyFloor } from "../../domain/floorplan/legacyFloor";
+import { getHangableSurfaces, getSurface } from "../../domain/floorplan/floorViews";
 
 // Enforce one placement only when adding; preserve duplicates already loaded.
 const ALREADY_PLACED_MESSAGE =
@@ -671,9 +669,7 @@ export function createPlacementSlice(
 
     // Preserve the wall's floor-space angle so the freed object keeps
     // its orientation at the moment of release (0 if the wall vanished).
-    const sourceWall = getFloorWalls(selectLegacyFloor(project)).find(
-      (candidate) => candidate.id === wallObject.wallId
-    );
+    const sourceWall = getSurface(project.floor, wallObject.wallId);
     const wallAngleDeg = sourceWall ? (sourceWall.angleRad * 180) / Math.PI : 0;
 
     // Floor-only state stashed when this object was captured onto a wall (see
@@ -1328,9 +1324,7 @@ export function createPlacementSlice(
       if (wallObject) {
         if (form === "wall") return;
 
-        const wall = getFloorWalls(selectLegacyFloor(project)).find(
-          (candidate) => candidate.id === wallObject.wallId
-        );
+        const wall = getSurface(project.floor, wallObject.wallId);
         if (!wall) {
           set({
             error: "Can’t stand it on the floor. The wall it hangs on can’t be found."
@@ -1371,7 +1365,7 @@ export function createPlacementSlice(
 
       // Placeable walls only: an open wall has no surface to hang on, so it
       // must not even be a candidate for "nearest".
-      const walls = getPlaceableFloorWalls(selectLegacyFloor(project));
+      const walls = getHangableSurfaces(project.floor);
       const nearest = findNearestWall(
         { xMm: floorObject.xMm, yMm: floorObject.yMm },
         walls,

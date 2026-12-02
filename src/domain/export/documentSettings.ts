@@ -1,8 +1,7 @@
-import { getRoomPlaceableWalls } from "../geometry/placeableWalls";
 import type { DisplayUnit, Project, SavedView } from "../project";
 import { isDegeneratePose } from "../savedViews";
 import { unitSystemFromDisplayUnit } from "../units/unitSystem";
-import { selectLegacyFloor } from "../floorplan/legacyFloor";
+import { getRooms, getRoomSurfaces } from "../floorplan/floorViews";
 
 // The units a PDF dimension may print in. Millimetres are export-only (not part
 // of the app's DisplayUnit), so this widens DisplayUnit with "mm".
@@ -212,10 +211,10 @@ export function reconcileDocumentExportPreferences(
 } {
   const source = sanitizeDocumentExportPreferences(stored);
   const roomCount = project.floor.rooms.length;
-  const currentRoomIds = new Set(selectLegacyFloor(project).rooms.map((placement) => placement.roomId));
+  const currentRoomIds = new Set(getRooms(project.floor).map((room) => room.id));
   const currentWallIds = new Set(
-    selectLegacyFloor(project).rooms.flatMap((placement) =>
-      getRoomPlaceableWalls(placement.room).map((wall) => wall.id)
+    getRooms(project.floor).flatMap((room) =>
+      getRoomSurfaces(project.floor, room.id).map((wall) => wall.id)
     )
   );
   const currentSavedViewIds = new Set((project.savedViews ?? []).map((view) => view.id));
@@ -230,8 +229,8 @@ export function reconcileDocumentExportPreferences(
     Object.entries(source.savedViews).filter(([id]) => currentSavedViewIds.has(id))
   );
 
-  const rooms: DocumentRoomChoice[] = selectLegacyFloor(project).rooms.map((placement) => {
-    const walls = getRoomPlaceableWalls(placement.room).map((wall) => {
+  const rooms: DocumentRoomChoice[] = getRooms(project.floor).map((room) => {
+    const walls = getRoomSurfaces(project.floor, room.id).map((wall) => {
       const isOpenSide = wall.isOpenSide === true;
       const hasWork =
         !isOpenSide &&
@@ -253,11 +252,11 @@ export function reconcileDocumentExportPreferences(
     });
 
     return {
-      roomId: placement.roomId,
-      name: placement.room.name,
+      roomId: room.id,
+      name: room.name,
       planIncluded: explicitOrDefault(
         source.roomPlans,
-        placement.roomId,
+        room.id,
         roomCount > 1
       ),
       walls

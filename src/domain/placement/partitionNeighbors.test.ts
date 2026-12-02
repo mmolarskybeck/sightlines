@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { faceWallId, type FloorPartition } from "../geometry/freestandingWalls";
-import type { Floor, Room, WallObjectBase } from "../project";
+import type { Room, WallObjectBase } from "../project";
+import { floorPlanFromLegacyRooms } from "../floorplan/legacyFloor";
+import type { FloorPlan } from "../floorplan/types";
 import {
   PARTITION_NEIGHBOR_MAX_GAP_MM,
   type ElevationScenePartitionProfile
@@ -281,18 +283,16 @@ function roomWithPartition(overrides: Partial<FloorPartition> = {}): Room {
   };
 }
 
-function floorWithPartition(overrides: Partial<FloorPartition> = {}): Floor {
-  return {
-    rooms: [
-      {
-        roomId: "room-1",
-        offsetXMm: 0,
-        offsetYMm: 0,
-        rotationDeg: 0,
-        room: roomWithPartition(overrides)
-      }
-    ]
-  };
+function floorWithPartition(overrides: Partial<FloorPartition> = {}): FloorPlan {
+  return floorPlanFromLegacyRooms([
+    {
+      roomId: "room-1",
+      offsetXMm: 0,
+      offsetYMm: 0,
+      rotationDeg: 0,
+      room: roomWithPartition(overrides)
+    }
+  ]);
 }
 
 describe("derivePartitionNeighborShimsForFloorWall", () => {

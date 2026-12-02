@@ -13,7 +13,6 @@ import { MagnetIcon } from "@phosphor-icons/react/dist/csr/Magnet";
 import { RulerIcon } from "@phosphor-icons/react/dist/csr/Ruler";
 import { SidebarSimpleIcon } from "@phosphor-icons/react/dist/csr/SidebarSimple";
 import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
-import { getRoomPlaceableWalls } from "../domain/geometry/placeableWalls";
 import type { WallSwitcherEntry } from "./components/elevation/WallSwitcher";
 import type {
   DisplayUnit,
@@ -113,7 +112,7 @@ import { createSavedViewRenderRef } from "./savedViewRenderRef";
 import { useExportActions } from "./hooks/useExportActions";
 import { useSavedViewThumbnails } from "./hooks/useSavedViewThumbnails";
 import { rendererBenchmarkEnabled } from "./rendererBenchmarkFlag";
-import { selectLegacyFloor } from "../domain/floorplan/legacyFloor";
+import { getRoom, getRooms, getRoomSurfaces } from "../domain/floorplan/floorViews";
 
 const ElevationView = lazy(() =>
   import("./components/elevation/ElevationView").then((module) => ({ default: module.ElevationView }))
@@ -683,12 +682,12 @@ export function App() {
   const wallsForSwitcher = useMemo<WallSwitcherEntry[]>(
     () =>
       project
-        ? selectLegacyFloor(project).rooms.flatMap((placement) =>
-            getRoomPlaceableWalls(placement.room).map((wall) => ({
+        ? getRooms(project.floor).flatMap((room) =>
+            getRoomSurfaces(project.floor, room.id).map((wall) => ({
               id: wall.id,
               name: wall.name,
-              roomId: placement.roomId,
-              roomName: placement.room.name,
+              roomId: room.id,
+              roomName: room.name,
               lengthMm: wall.lengthMm,
               heightMm: wall.heightMm,
               kind: parseFaceWallId(wall.id)
@@ -945,13 +944,11 @@ export function App() {
   // still carries its birth names, and destructive as soon as one was typed —
   // so the confirm is raised only in the second case.
   const requestSetNorthWall = (roomId: string, wallId: string) => {
-    const placement = selectLegacyFloor(project).rooms.find(
-      (candidate) => candidate.roomId === roomId
-    );
-    if (!placement) return;
+    const room = getRoom(project.floor, roomId);
+    if (!room) return;
     // Judged on the whole ordered pattern (hasDefaultWallNames), not name by
     // name: a typed "Wall 12" or a duplicated "East wall" is a custom name.
-    if (!hasDefaultWallNames(placement.room.walls))
+    if (!hasDefaultWallNames(room.boundary))
       dialogs.open("setNorthWall", { roomId, wallId });
     else void setRoomNorthWall(roomId, wallId);
   };

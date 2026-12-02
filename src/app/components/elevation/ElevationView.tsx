@@ -25,9 +25,6 @@ import type {
   WallObject,
   WallObjectBase
 } from "../../../domain/project";
-import { getFloorWalls } from "../../../domain/geometry/planObjects";
-import { getRoomPlaceableWalls } from "../../../domain/geometry/placeableWalls";
-import { getFloorPartitions } from "../../../domain/geometry/freestandingWalls";
 import {
   partitionProfileNeighborShims,
   selectElevationPartitions,
@@ -97,7 +94,7 @@ import {
   type DropGhostState,
   type MoveDragState
 } from "./useElevationMoveDrag";
-import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
+import { getPartitions, getRoom, getSurface } from "../../../domain/floorplan/floorViews";
 
 // Re-exported for backward compatibility — this used to be defined here,
 // and nothing outside this file depends on the distinction between "defined
@@ -294,7 +291,7 @@ export function ElevationView({
   // the room this wall bounds project onto the wall face as alignment outlines.
   // Read from the store for the same reason as wallObjects (the store owns them).
   const floorObjects = useAppStore((state) => state.project?.floorObjects ?? EMPTY_FLOOR_OBJECTS);
-  const floorRooms = useAppStore((state) => state.project ? selectLegacyFloor(state.project).rooms : null);
+  const floorPlan = useAppStore((state) => state.project?.floor ?? null);
   const selection = useAppStore((state) => state.selection);
   const referenceMeasurements = useAppStore(
     (state) => state.project?.referenceMeasurements ?? EMPTY_REFERENCE_MEASUREMENTS
@@ -417,18 +414,11 @@ export function ElevationView({
   // Free-standing PARTITIONS ride along here too (same wall endpoints, same
   // projection), on their own room gate — see below.
   const floorGhostInputs = useMemo(() => {
-    if (!wallId || !floorRooms) return null;
-    const floorWall = getFloorWalls({ rooms: floorRooms }).find((wall) => wall.id === wallId);
+    if (!wallId || !floorPlan) return null;
+    const floorWall = getSurface(floorPlan, wallId);
     if (!floorWall) return null;
-    const room = floorRooms.find((placement) =>
-      getRoomPlaceableWalls(placement.room).some((wall) => wall.id === wallId)
-    );
-    const polygonMm = room
-      ? room.room.vertices.map((vertex) => ({
-          xMm: vertex.xMm + room.offsetXMm,
-          yMm: vertex.yMm + room.offsetYMm
-        }))
-      : null;
+    const room = getRoom(floorPlan, floorWall.roomId);
+    const polygonMm = room ? room.polygon : null;
     const inThisRoom = (object: FloorObject): boolean =>
       !polygonMm || isPointInPolygon({ xMm: object.xMm, yMm: object.yMm }, polygonMm);
     const floorCases = floorObjects.filter(
@@ -444,8 +434,8 @@ export function ElevationView({
     // point-in-polygon test the floor objects need — see
     // selectElevationPartitions, which the two PDF paths share.
     const partitions = room
-      ? selectElevationPartitions(getFloorPartitions({ rooms: floorRooms }), {
-          roomId: room.roomId,
+      ? selectElevationPartitions(getPartitions(floorPlan), {
+          roomId: room.id,
           wallId
         })
       : [];
@@ -465,7 +455,7 @@ export function ElevationView({
       wallStartFloorMm: floorWall.startFloorMm,
       wallEndFloorMm: floorWall.endFloorMm
     };
-  }, [wallId, floorRooms, floorObjects]);
+  }, [wallId, floorPlan, floorObjects]);
 
   // The static drawing (this-wall filter/kind split, out-of-bounds flags,
   // artwork joins, floor/centerline positions) — ONE derivation, shared with

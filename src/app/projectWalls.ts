@@ -3,6 +3,7 @@ import { getOrthogonalQuadWallPair } from "../domain/geometry/walls";
 import type { Project, Wall } from "../domain/project";
 import type { WallDimensionLink } from "./components/inspectors/WallInspector";
 import { selectLegacyFloor } from "../domain/floorplan/legacyFloor";
+import { getRooms } from "../domain/floorplan/floorViews";
 
 // Perimeter walls plus each partition's two derived faces (spec §5.3). Faces
 // carry display names "Partition 1 · Side A/B" (from getFreestandingFaces) and
@@ -39,8 +40,8 @@ export function getWallNames(project: Project, wallIds: string[]): string[] {
   if (wallIds.length === 0) return [];
 
   const namesById = new Map(
-    selectLegacyFloor(project).rooms.flatMap((placement) =>
-      placement.room.walls.map((wall) => [wall.id, wall.name])
+    getRooms(project.floor).flatMap((room) =>
+      room.boundary.map((wall) => [wall.id, wall.name])
     )
   );
 

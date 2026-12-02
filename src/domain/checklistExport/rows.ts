@@ -9,9 +9,7 @@
 // (selectReferencedArtworkIds) is about not losing data, this is about a
 // curatorial document.
 import { effectiveFraming, FRAME_FINISHES } from "../framing";
-import { getRoomPlaceableWalls } from "../geometry/placeableWalls";
 import { isPointInPolygon, type Point } from "../geometry/polygon";
-import { roomFloorPolygon } from "../geometry/roomFloorPolygon";
 import type { Artwork, DisplayUnit, Project } from "../project";
 import { normalizeImportText } from "../spreadsheetImport/columnMapping";
 import { formatLength } from "../units/length";
@@ -22,7 +20,7 @@ import type {
   ChecklistExportRow,
   ChecklistExportTable
 } from "./types";
-import { selectLegacyFloor } from "../floorplan/legacyFloor";
+import { getRooms, getRoomSurfaces } from "../floorplan/floorViews";
 
 // Metadata keys the importer writes for its own bookkeeping. They describe how
 // a spreadsheet cell was interpreted, not the work, so re-exporting them would
@@ -65,15 +63,15 @@ type WallLocation = {
 };
 
 // wallId → its room/wall position, across perimeter walls AND partition faces
-// (getRoomPlaceableWalls is the canonical union). Built once per export.
+// (getRoomSurfaces is the canonical union). Built once per export.
 function indexPlaceableWalls(project: Project): Map<string, WallLocation> {
   const byWallId = new Map<string, WallLocation>();
-  selectLegacyFloor(project).rooms.forEach((placement, roomIndex) => {
-    getRoomPlaceableWalls(placement.room).forEach((wall, wallIndex) => {
+  getRooms(project.floor).forEach((room, roomIndex) => {
+    getRoomSurfaces(project.floor, room.id).forEach((wall, wallIndex) => {
       byWallId.set(wall.id, {
         roomIndex,
         wallIndex,
-        roomName: placement.room.name,
+        roomName: room.name,
         wallName: wall.name
       });
     });
@@ -87,7 +85,8 @@ export function buildChecklistExportRows(
 ): ChecklistExportRow[] {
   const artworksById = new Map(libraryArtworks.map((artwork) => [artwork.id, artwork]));
   const wallLocations = indexPlaceableWalls(project);
-  const roomPolygons = selectLegacyFloor(project).rooms.map(roomFloorPolygon);
+  const rooms = getRooms(project.floor);
+  const roomPolygons = rooms.map((room) => room.polygon);
 
   const placements = new Map<string, ChecklistExportPlacement>();
 
@@ -116,7 +115,7 @@ export function buildChecklistExportRows(
     placements.set(object.artworkId, {
       kind: "floor",
       roomName:
-        roomIndex >= 0 ? selectLegacyFloor(project).rooms[roomIndex].room.name : null,
+        roomIndex >= 0 ? rooms[roomIndex].name : null,
       wallName: null,
       roomIndex: roomIndex >= 0 ? roomIndex : project.floor.rooms.length,
       wallIndex: -1,

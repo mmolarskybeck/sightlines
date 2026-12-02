@@ -13,7 +13,7 @@
 import type { Project, Room } from "../project";
 import { getFreestandingFaces } from "./freestandingWalls";
 import { getWallsWithGeometry, type WallWithGeometry } from "./walls";
-import { selectLegacyFloor } from "../floorplan/legacyFloor";
+import { getSurfaces } from "../floorplan/floorViews";
 
 // Room-local geometry: perimeter walls first, then partition faces, exactly
 // as produced by [...getWallsWithGeometry(room), ...getFreestandingFaces(room)].
@@ -21,9 +21,8 @@ export function getRoomPlaceableWalls(room: Room): WallWithGeometry[] {
   return [...getWallsWithGeometry(room), ...getFreestandingFaces(room)];
 }
 
-// Room-local geometry across every room on the floor (not lifted to floor
-// coordinates — see getFloorWalls in planObjects.ts for the floor-space
-// variant).
+// Every surface on the floor (floor space): per room, its perimeter walls then
+// its partition faces. Open walls included.
 export function getProjectPlaceableWalls(project: Project): WallWithGeometry[] {
-  return selectLegacyFloor(project).rooms.flatMap((placement) => getRoomPlaceableWalls(placement.room));
+  return getSurfaces(project.floor);
 }

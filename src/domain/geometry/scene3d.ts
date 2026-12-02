@@ -16,6 +16,7 @@ import { buildFloorWallsById, evaluateOpeningPairWith } from "./openingConnectio
 import { isPointInPolygon, signedAreaMm2 } from "./polygon";
 import { unitLeftNormalOrZero } from "./vector";
 import { getWallsWithGeometry } from "./walls";
+import { getRooms } from "../floorplan/floorViews";
 import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Pure derivation: Project -> a serializable 3D scene description. NO three.js
@@ -289,8 +290,8 @@ export function deriveScene3d(
   }
 
   const roomIdByWallId = new Map(
-    selectLegacyFloor(project).rooms.flatMap((placement) =>
-      placement.room.walls.map((wall) => [wall.id, placement.roomId] as const)
+    getRooms(project.floor).flatMap((room) =>
+      room.boundary.map((wall) => [wall.id, room.id] as const)
     )
   );
   // Built once for the whole derivation: evaluateOpeningPair would otherwise

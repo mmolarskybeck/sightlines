@@ -1,5 +1,4 @@
 import type { PDFPage } from "pdf-lib";
-import { getRoomPlaceableWalls } from "../../../domain/geometry/placeableWalls";
 import type { PlanRect } from "../../../domain/geometry/planObjects";
 import {
   casePlanGlyph,
@@ -47,7 +46,7 @@ import {
   polygonPath,
   type PlanTransform
 } from "./transforms";
-import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
+import { getRoom, getRoomSurfaces } from "../../../domain/floorplan/floorViews";
 
 // Print analog of PlanView's MIN_WALL_OBJECT_DEPTH_PX: doors/windows/artworks
 // are thin along their off-wall axis and would collapse to hairlines at
@@ -103,10 +102,8 @@ export function roomScene(
   roomId: string
 ): PlanScene {
   const room = scene.rooms.find((candidate) => candidate.roomId === roomId);
-  const placement = selectLegacyFloor(project).rooms.find(
-    (candidate) => candidate.roomId === roomId
-  );
-  if (!room || !placement) {
+  const roomView = getRoom(project.floor, roomId);
+  if (!room || !roomView) {
     return {
       rooms: [],
       partitions: [],
@@ -116,7 +113,7 @@ export function roomScene(
     };
   }
   const wallIds = new Set(
-    getRoomPlaceableWalls(placement.room).map((wall) => wall.id)
+    getRoomSurfaces(project.floor, roomView.id).map((wall) => wall.id)
   );
   return {
     rooms: [room],

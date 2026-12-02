@@ -1,9 +1,6 @@
 import { effectiveFraming, getArtworkOuterDimensionsMm } from "../framing";
 import { doorSwingPlanGlyphFor, type DoorSwingPlanGlyph } from "../geometry/doorGlyphs";
-import {
-  getFloorPartitions,
-  type FloorPartition
-} from "../geometry/freestandingWalls";
+import type { FloorPartition } from "../geometry/freestandingWalls";
 import {
   buildFloorWallsById,
   evaluateOpeningPairWith,
@@ -27,6 +24,7 @@ import type {
   RoomPlacement,
   WallObject
 } from "../project";
+import { getPartitions } from "../floorplan/floorViews";
 import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 // Pure derivation: Project -> the static plan-view drawing, as plain-data
@@ -299,7 +297,7 @@ export function buildPlanScene(project: Project, options: PlanSceneOptions = {})
     })
   }));
 
-  const partitions: PlanScenePartition[] = getFloorPartitions(selectLegacyFloor(project)).map((partition) => ({
+  const partitions: PlanScenePartition[] = getPartitions(project.floor).map((partition) => ({
     partition,
     rect: segmentPlanRect(partition.startMm, partition.endMm, partition.thicknessMm)
   }));

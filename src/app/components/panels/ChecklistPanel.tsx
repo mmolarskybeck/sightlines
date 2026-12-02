@@ -46,7 +46,7 @@ import {
 } from "../ui/segmented";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { preloadImportWizard } from "../deferredAppDialogs";
-import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
+import { getRooms } from "../../../domain/floorplan/floorViews";
 
 type ChecklistFilter = "all" | "placed" | "unplaced";
 
@@ -162,8 +162,8 @@ export function ChecklistPanel({
   const { placedArtworkWallIds, floorPlacedArtworkIds, wallNamesById, placementIdsByArtworkId } =
     useMemo(() => {
       const wallNames = new Map<string, string>();
-      for (const placement of selectLegacyFloor(project).rooms) {
-        for (const wall of placement.room.walls) {
+      for (const room of getRooms(project.floor)) {
+        for (const wall of room.boundary) {
           wallNames.set(wall.id, wall.name);
         }
       }
@@ -199,7 +199,7 @@ export function ChecklistPanel({
         wallNamesById: wallNames,
         placementIdsByArtworkId: placementIds
       };
-    }, [selectLegacyFloor(project).rooms, project.wallObjects, project.floorObjects]);
+    }, [project.floor, project.wallObjects, project.floorObjects]);
 
   // Memoized: this feeds the auto-expand/scroll effect's deps below, and an
   // inline `.map` here would rebuild the array (new identity) every render —

@@ -7,7 +7,6 @@ import {
 import { shelfPlanGlyph } from "../../../domain/geometry/shelfGlyphs";
 import { monitorPlanGlyph } from "../../../domain/geometry/monitorGlyphs";
 import type { DoorSwingPlanGlyph } from "../../../domain/geometry/doorGlyphs";
-import { getRoomPlaceableWalls } from "../../../domain/geometry/placeableWalls";
 import { isPointInPolygon } from "../../../domain/geometry/polygon";
 import {
   planScenePaintOrder,
@@ -23,7 +22,7 @@ import type { EffectiveDocumentSettings } from "../../../domain/export/documentS
 import { GRID, INK, MUTED, FILL_WEAK, SUBTLE, type Transform } from "./previewStyle";
 import { coarseGridStepMm, localToWorld } from "./previewTransforms";
 import { isMonitorArtwork } from "../../../domain/geometry/monitorGlyphs";
-import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
+import { getRoom, getRoomSurfaces } from "../../../domain/floorplan/floorViews";
 
 // ── Room-scope filter (a pure mirror of pdf/planPage.ts's roomScene, kept here
 // so the preview never imports the pdf-lib-bearing pdf/ modules). ────────────
@@ -33,10 +32,8 @@ export function roomScenePreview(
   roomId: string
 ): PlanScene {
   const room = scene.rooms.find((candidate) => candidate.roomId === roomId);
-  const placement = selectLegacyFloor(project).rooms.find(
-    (candidate) => candidate.roomId === roomId
-  );
-  if (!room || !placement) {
+  const roomView = getRoom(project.floor, roomId);
+  if (!room || !roomView) {
     return {
       rooms: [],
       partitions: [],
@@ -46,7 +43,7 @@ export function roomScenePreview(
     };
   }
   const wallIds = new Set(
-    getRoomPlaceableWalls(placement.room).map((wall) => wall.id)
+    getRoomSurfaces(project.floor, roomView.id).map((wall) => wall.id)
   );
   return {
     rooms: [room],

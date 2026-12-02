@@ -1,9 +1,8 @@
-import { getRoomPlaceableWalls } from "../geometry/placeableWalls";
 import type { WallWithGeometry } from "../geometry/walls";
 import type { Project, WallObject } from "../project";
 import { doWallObjectsOverlap } from "./collision";
 import { getOverlapRule } from "./overlapPolicy";
-import { selectLegacyFloor } from "../floorplan/legacyFloor";
+import { getSurfaces } from "../floorplan/floorViews";
 
 export type PlacementWarning = {
   id: string;
@@ -54,9 +53,7 @@ function validateWallObjects(project: Project, wallObjects: WallObject[]): Place
 
   // Partition faces have distinct ids, so back-to-back objects do not collide.
   const wallGeometryById = new Map<string, WallWithGeometry>(
-    selectLegacyFloor(project).rooms.flatMap((placement) =>
-      getRoomPlaceableWalls(placement.room).map((wall) => [wall.id, wall])
-    )
+    getSurfaces(project.floor).map((wall) => [wall.id, wall])
   );
 
   return wallObjects.flatMap((wallObject) => {

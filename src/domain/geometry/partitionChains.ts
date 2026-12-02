@@ -1,8 +1,5 @@
 import type { Vector2 } from "./dragResize";
-import {
-  DEFAULT_FREESTANDING_THICKNESS_MM,
-  roomIdContainingPoint
-} from "./freestandingWalls";
+import { DEFAULT_FREESTANDING_THICKNESS_MM } from "./freestandingWalls";
 import {
   getPartitionDimensionChains,
   type ChainSegment,
@@ -10,6 +7,7 @@ import {
 } from "./partitionSpacing";
 import type { Point } from "./polygon";
 import type { FreestandingWall, Project } from "../project";
+import { roomIdAt } from "../floorplan/floorViews";
 import { selectLegacyFloor } from "../floorplan/legacyFloor";
 
 export function midpointOf(a: Point, b: Point): Point {
@@ -69,7 +67,7 @@ export function computePartitionChainsFloor(args: {
     id: string,
     overrides: Partial<Pick<FreestandingWall, "heightMm" | "defaultCenterlineHeightMm">> = {}
   ): { chains: PartitionDimensionChains; partition: FreestandingWall } | null {
-    const roomId = roomIdContainingPoint(project, midpointOf(startFloorMm, endFloorMm));
+    const roomId = roomIdAt(project.floor, midpointOf(startFloorMm, endFloorMm));
     const placement = roomId ? rooms.find((candidate) => candidate.roomId === roomId) ?? null : null;
     if (!placement) return null;
     const offset = { xMm: placement.offsetXMm, yMm: placement.offsetYMm };

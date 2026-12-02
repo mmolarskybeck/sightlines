@@ -3,7 +3,7 @@ import {
   getPlacedRoomBounds,
   getRectangleRoomDimensions,
 } from "../../../domain/geometry/walls";
-import { getPlaceableFloorWalls } from "../../../domain/geometry/planObjects";
+import { getHangableSurfaces } from "../../../domain/floorplan/floorViews";
 import {
   effectivePlacementForm,
   type PlacementForm
@@ -379,7 +379,7 @@ export function InspectorPane({
   // standing work nowhere to go. The store refuses that conversion anyway; this
   // disables the segment so the refusal is never the way a curator finds out.
   const noWallToHangSelectedArtworkOn =
-    placedFloorArtwork !== null && getPlaceableFloorWalls(selectLegacyFloor(project)).length === 0;
+    placedFloorArtwork !== null && getHangableSurfaces(project.floor).length === 0;
 
   // Placement readouts measure the same outer footprint the elevation paints.
   // Keep persisted image dimensions untouched and adapt only this geometry
@@ -417,7 +417,7 @@ export function InspectorPane({
   // Explicit actions are never gated on the canvas "Ghosts" toggle — see
   // derivePartitionNeighborShimsForFloorWall.
   const partitionNeighborShimsForWall = (wallId: string | null | undefined) =>
-    wallId ? derivePartitionNeighborShimsForFloorWall(selectLegacyFloor(project), wallId) : [];
+    wallId ? derivePartitionNeighborShimsForFloorWall(project.floor, wallId) : [];
   const placedWallObjectPartitions = partitionNeighborShimsForWall(placedWallObject?.wallId);
   const wallPlacementNeighbors = placedWallObjectFootprint
     ? getWallPlacementNeighborEdges(

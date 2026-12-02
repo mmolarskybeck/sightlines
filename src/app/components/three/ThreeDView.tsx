@@ -23,7 +23,6 @@ import {
   getArtworkOuterDimensionsMm,
   withArtworkFootprintFromMap
 } from "../../../domain/framing";
-import { getPlaceableFloorWalls } from "../../../domain/geometry/planObjects";
 import { deriveScene3d } from "../../../domain/geometry/scene3d";
 import { effectiveFloorDepthMm } from "../../../domain/placement/artworkForm";
 import { getSupportRiders, resolveFloorStandsOn } from "../../../domain/placement/floorRiders";
@@ -113,7 +112,7 @@ import {
   toCameraPose,
   prefersReducedMotion
 } from "./sceneCamera";
-import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
+import { getHangableSurfaces } from "../../../domain/floorplan/floorViews";
 
 export { resolveEyeLevelStandoffArtwork } from "./sceneCamera";
 export type { RendererBenchmarkMetrics } from "./rendererBenchmark";
@@ -362,7 +361,7 @@ export function ThreeDView({
   // Shared by the checklist drop and the object drag — both resolve a pointer
   // onto exactly the same set of surfaces.
   const placeableWalls = useMemo(
-    () => getPlaceableFloorWalls(selectLegacyFloor(project)),
+    () => getHangableSurfaces(project.floor),
     [project.floor]
   );
 

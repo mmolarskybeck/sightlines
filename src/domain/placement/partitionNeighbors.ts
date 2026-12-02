@@ -1,11 +1,8 @@
-import {
-  getFloorPartitions,
-  parseFaceWallId,
-  type FloorPartition
-} from "../geometry/freestandingWalls";
-import { getFloorWalls } from "../geometry/planObjects";
+import { parseFaceWallId, type FloorPartition } from "../geometry/freestandingWalls";
 import type { Point } from "../geometry/polygon";
-import type { Floor, WallObjectBase } from "../project";
+import type { WallObjectBase } from "../project";
+import { getPartitions, getSurface } from "../floorplan/floorViews";
+import type { FloorPlan } from "../floorplan/types";
 import {
   buildPartitionProfiles,
   PARTITION_NEIGHBOR_MAX_GAP_MM,
@@ -176,10 +173,10 @@ export function derivePartitionNeighborShimsForWall(
 // affordance, and an explicit action (centering, arranging, a numeric readout)
 // must give the same answer whether or not ghosts are painted.
 export function derivePartitionNeighborShimsForFloorWall(
-  floor: Floor,
+  floor: FloorPlan,
   wallId: string
 ): PartitionNeighborShim[] {
-  const floorWall = getFloorWalls(floor).find((wall) => wall.id === wallId);
+  const floorWall = getSurface(floor, wallId);
   if (!floorWall) return [];
   return derivePartitionNeighborShimsForWall({
     wallId,
@@ -187,6 +184,6 @@ export function derivePartitionNeighborShimsForFloorWall(
     wallHeightMm: floorWall.heightMm,
     wallStartFloorMm: floorWall.startFloorMm,
     wallEndFloorMm: floorWall.endFloorMm,
-    partitions: getFloorPartitions(floor)
+    partitions: getPartitions(floor)
   });
 }
