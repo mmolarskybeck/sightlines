@@ -149,6 +149,7 @@ export function floorPlanFromLegacyRooms(rooms: readonly RoomPlacement[]): Floor
 // - every anchor is recomputed with the migration's rule.
 // Splitting, merging or removing one face of a shared wall is not expressible
 // here and throws (unreachable before v10, which ports those edits natively).
+// Only what differs from what the rooms read is written.
 export function writeLegacyRooms(base: FloorPlan, nextRooms: readonly RoomPlacement[]): FloorPlan {
   const before = selectLegacyFloor({ floor: base }).rooms;
   const after = nextRooms.map(bakePlacement);
@@ -168,18 +169,23 @@ export function writeLegacyRooms(base: FloorPlan, nextRooms: readonly RoomPlacem
   const renamesByRoom = new Map<string, Map<string, string>>();
 
   // Vertices, per kept room. A room's vertex ids are only unique within it, so
-  // a new one may collide with another room's.
+  // a new one may collide with another room's. Only coordinates that differ
+  // from what the room read are written, so a room that merely copied its
+  // arrays cannot undo another room's move of a vertex they share.
   for (const { roomId, room } of kept) {
     const beforeRoom = beforeById.get(roomId) as Room;
     if (beforeRoom.vertices === room.vertices) continue;
-    const own = new Set(beforeRoom.vertices.map((v) => v.id));
+    const own = new Map(beforeRoom.vertices.map((v) => [v.id, v]));
     const renames = new Map<string, string>();
     renamesByRoom.set(roomId, renames);
     room.vertices.forEach((v, k) => {
-      if (own.has(v.id)) {
-        const stored = vertexById(v.id) as PlanVertex;
-        stored.xMm = v.xMm;
-        stored.yMm = v.yMm;
+      const read = own.get(v.id);
+      if (read) {
+        if (v.xMm !== read.xMm || v.yMm !== read.yMm) {
+          const stored = vertexById(v.id) as PlanVertex;
+          stored.xMm = v.xMm;
+          stored.yMm = v.yMm;
+        }
         return;
       }
       const id = takenVertexIds.has(v.id) ? uniqueId(`${v.id}-${roomId}`, takenVertexIds) : v.id;
@@ -197,17 +203,35 @@ export function writeLegacyRooms(base: FloorPlan, nextRooms: readonly RoomPlacem
   }
 
   // Boundary walls, across every room: a shared wall's two faces arrive from
-  // two rooms under `W#a` / `W#b` and both write to W.
+  // two rooms and both write to one stored wall. A wall is shared when more
+  // than one room read a face of it — never inferred from the id spelling,
+  // which v10 makes `W#a` / `W#b` for every room wall.
   const beforeWalls = new Map<string, { wall: Wall; roomId: string }>();
-  for (const p of before)
-    for (const wall of p.room.walls) beforeWalls.set(wall.id, { wall, roomId: p.roomId });
+  const faceCount = new Map<string, number>();
+  for (const p of before) {
+    for (const wall of p.room.walls) {
+      beforeWalls.set(wall.id, { wall, roomId: p.roomId });
+      const { wallId } = parseSurfaceId(wall.id);
+      faceCount.set(wallId, (faceCount.get(wallId) ?? 0) + 1);
+    }
+  }
+  const isShared = (wallId: string) => (faceCount.get(wallId) ?? 0) > 1;
   const afterWallIds = new Set(kept.flatMap((p) => p.room.walls.map((w) => w.id)));
+  const keptWallIds = new Set(
+    kept.flatMap((p) => p.room.walls.map((w) => parseSurfaceId(w.id).wallId))
+  );
   for (const [legacyId, { roomId }] of beforeWalls) {
     if (afterWallIds.has(legacyId)) continue;
-    const { wallId, side } = parseSurfaceId(legacyId);
-    if (side === null) removeWall(wallId);
-    else if (afterIds.has(roomId)) {
-      throw new Error(`The face ${legacyId} of a shared wall cannot be removed by a room edit.`);
+    const { wallId } = parseSurfaceId(legacyId);
+    if (afterIds.has(roomId)) {
+      // A room that stays dropped this face (a merge): only its own wall can go.
+      if (isShared(wallId)) {
+        throw new Error(`The face ${legacyId} of a shared wall cannot be removed by a room edit.`);
+      }
+      removeWall(wallId);
+    } else if (!keptWallIds.has(wallId)) {
+      // A deleted room's wall goes unless a room that stays still uses it.
+      removeWall(wallId);
     }
   }
   for (const { roomId, room } of kept) {
@@ -216,38 +240,58 @@ export function writeLegacyRooms(base: FloorPlan, nextRooms: readonly RoomPlacem
     const interior: WallSide = signedAreaMm2(loopPolygon(room)) >= 0 ? "a" : "b";
     room.walls.forEach((aw, k) => {
       const parsed = parseSurfaceId(aw.id);
+      const reversed = parsed.side === "b";
+      const startOf = (w: Wall) => vid(reversed ? w.endVertexId : w.startVertexId);
+      const endOf = (w: Wall) => vid(reversed ? w.startVertexId : w.endVertexId);
       const previous = beforeWalls.get(aw.id);
       if (previous) {
-        if (previous.wall === aw) return;
-        const side = parsed.side ?? getSurface(base, aw.id)?.side ?? interior;
+        const was = previous.wall;
+        if (was === aw) return;
+        // Field by field against what the room read, so one room's edit of a
+        // shared wall is not undone by the other room's unchanged copy.
         const stored = wallById(parsed.wallId) as PlanWall;
-        const reversed = parsed.side === "b";
-        stored.startVertexId = vid(reversed ? aw.endVertexId : aw.startVertexId);
-        stored.endVertexId = vid(reversed ? aw.startVertexId : aw.endVertexId);
-        if (aw.name !== previous.wall.name) {
-          stored.sideNames = { ...stored.sideNames, [side]: aw.name };
-          if (parsed.side === null) stored.name = aw.name;
+        const shared = isShared(parsed.wallId);
+        if (startOf(aw) !== startOf(was) || endOf(aw) !== endOf(was)) {
+          // A split or merge rewires the wall; a shared wall's other face
+          // would be left on vertices this room no longer uses.
+          if (shared) {
+            throw new Error(
+              `The shared wall ${parsed.wallId} cannot be split or merged by a room edit.`
+            );
+          }
+          stored.startVertexId = startOf(aw);
+          stored.endVertexId = endOf(aw);
         }
-        stored.heightMm = aw.heightMm;
-        if (aw.isOpenSide === true) stored.isOpenSide = true;
-        else delete stored.isOpenSide;
-        if (aw.defaultCenterlineHeightMm !== undefined) {
-          stored.defaultCenterlineHeightMm = aw.defaultCenterlineHeightMm;
-        } else delete stored.defaultCenterlineHeightMm;
+        if (aw.name !== was.name) {
+          const side = parsed.side ?? getSurface(base, aw.id)?.side ?? interior;
+          stored.sideNames = { ...stored.sideNames, [side]: aw.name };
+          if (!shared) stored.name = aw.name;
+        }
+        if (aw.heightMm !== was.heightMm) stored.heightMm = aw.heightMm;
+        if (aw.isOpenSide !== was.isOpenSide) {
+          if (aw.isOpenSide === true) stored.isOpenSide = true;
+          else delete stored.isOpenSide;
+        }
+        if (aw.defaultCenterlineHeightMm !== was.defaultCenterlineHeightMm) {
+          if (aw.defaultCenterlineHeightMm !== undefined) {
+            stored.defaultCenterlineHeightMm = aw.defaultCenterlineHeightMm;
+          } else delete stored.defaultCenterlineHeightMm;
+        }
         return;
       }
-      if (parsed.side !== null || wallById(aw.id)) {
+      if (wallById(parsed.wallId)) {
         throw new Error(`Wall ${aw.id} cannot be added by a room edit.`);
       }
+      const side = parsed.side ?? interior;
       const wall: PlanWall = {
-        id: aw.id,
+        id: parsed.wallId,
         name: aw.name,
-        sideNames: interior === "a" ? { a: aw.name } : { b: aw.name },
-        startVertexId: vid(aw.startVertexId),
-        endVertexId: vid(aw.endVertexId),
+        sideNames: side === "a" ? { a: aw.name } : { b: aw.name },
+        startVertexId: startOf(aw),
+        endVertexId: endOf(aw),
         heightMm: aw.heightMm,
         thicknessMm: 0,
-        bodySide: interior === "a" ? "b" : "a"
+        bodySide: side === "a" ? "b" : "a"
       };
       if (aw.isOpenSide === true) wall.isOpenSide = true;
       if (aw.defaultCenterlineHeightMm !== undefined) {
@@ -288,10 +332,14 @@ export function writeLegacyRooms(base: FloorPlan, nextRooms: readonly RoomPlacem
     }
     const start = vertexById(stored.startVertexId) as PlanVertex;
     const end = vertexById(stored.endVertexId) as PlanVertex;
-    start.xMm = fw.startXMm;
-    start.yMm = fw.startYMm;
-    end.xMm = fw.endXMm;
-    end.yMm = fw.endYMm;
+    if (!previous || fw.startXMm !== previous.startXMm || fw.startYMm !== previous.startYMm) {
+      start.xMm = fw.startXMm;
+      start.yMm = fw.startYMm;
+    }
+    if (!previous || fw.endXMm !== previous.endXMm || fw.endYMm !== previous.endYMm) {
+      end.xMm = fw.endXMm;
+      end.yMm = fw.endYMm;
+    }
     stored.name = fw.name;
     stored.heightMm = fw.heightMm;
     stored.thicknessMm = fw.thicknessMm;
@@ -319,7 +367,20 @@ export function writeLegacyRooms(base: FloorPlan, nextRooms: readonly RoomPlacem
 
   // Drop vertices no wall uses any more.
   const usedVertexIds = new Set(walls.flatMap((w) => [w.startVertexId, w.endVertexId]));
-  const anchors = legacyAnchors(after.map((p) => loopPolygon(p.room)));
+  // Anchors come from the floor as written, not from the rooms handed in: a
+  // room that did not change still holds the old position of a vertex another
+  // room moved, and an anchor from it could land in the other room.
+  const stored = new Map(vertices.map((v) => [v.id, v]));
+  const anchors = legacyAnchors(
+    after.map((p) => {
+      if (!beforeById.has(p.roomId)) return loopPolygon(p.room);
+      const renames = renamesByRoom.get(p.roomId);
+      return p.room.walls.map((w) => {
+        const v = stored.get(renames?.get(w.startVertexId) ?? w.startVertexId) as PlanVertex;
+        return { xMm: v.xMm, yMm: v.yMm };
+      });
+    })
+  );
   const floor: FloorPlan = {
     vertices: vertices.filter((v) => usedVertexIds.has(v.id)),
     walls,

@@ -3,7 +3,7 @@ import { createRectangularRoomPlacement } from "../geometry/createRoom";
 import { createBlankProject } from "../newProject";
 import type { RoomPlacement } from "../project";
 import { parseProject } from "../schema/projectSchema";
-import { getRoom } from "./floorViews";
+import { getRoom, getRoomsStrict } from "./floorViews";
 import {
   floorPlanFromLegacyRooms,
   selectLegacyFloor,
@@ -30,7 +30,10 @@ function bowtie(roomId: string): RoomPlacement {
   const [nw, ne, se, sw] = placement.room.vertices;
   return {
     ...placement,
-    room: { ...placement.room, vertices: [nw, { ...ne, xMm: se.xMm, yMm: se.yMm }, { ...se, xMm: ne.xMm, yMm: ne.yMm }, sw] }
+    room: {
+      ...placement.room,
+      vertices: [nw, { ...ne, xMm: se.xMm, yMm: se.yMm }, { ...se, xMm: ne.xMm, yMm: ne.yMm }, sw]
+    }
   };
 }
 
@@ -136,7 +139,10 @@ describe("legacy view and writer over a shared wall", () => {
 
   it("leaves a shared wall's thickness, body side and names alone on an unrelated edit", () => {
     const floor = twoRooms();
-    const next = writeLegacyRooms(floor, editRoom(floor, "A", (r) => ({ ...r, name: "Gallery" })));
+    const next = writeLegacyRooms(
+      floor,
+      editRoom(floor, "A", (r) => ({ ...r, name: "Gallery" }))
+    );
     expect(next.walls).toEqual(floor.walls);
     expect(next.vertices).toEqual(floor.vertices);
     expect(next.rooms.map((r) => r.name)).toEqual(["Gallery", "B"]);
@@ -172,6 +178,9 @@ describe("legacy view and writer over a shared wall", () => {
   });
 
   it("keeps the shared wall when one of its rooms is deleted", () => {
+    // Until v10 makes every room face `W#a` / `W#b`, the survivor's legacy view
+    // reads s bare, start -> end, which is not a loop with e1..e3: assert on the
+    // stored floor only.
     const floor = twoRooms();
     const rooms = selectLegacyFloor({ floor }).rooms.filter((p) => p.roomId !== "A");
     const next = writeLegacyRooms(floor, rooms);
@@ -187,5 +196,82 @@ describe("legacy view and writer over a shared wall", () => {
       walls: r.walls.filter((w) => w.id !== "s#b")
     }));
     expect(() => writeLegacyRooms(floor, rooms)).toThrow(/shared wall/);
+  });
+  it("refuses to split a shared wall", () => {
+    const floor = twoRooms();
+    const rooms = editRoom(floor, "A", (r) => ({
+      ...r,
+      vertices: [...r.vertices, { id: "n1", xMm: 4000, yMm: 1500 }],
+      walls: r.walls.flatMap((w) =>
+        w.id === "s#a"
+          ? [
+              { ...w, endVertexId: "n1" },
+              { ...w, id: "A-split", startVertexId: "n1", endVertexId: "p4" }
+            ]
+          : [w]
+      )
+    }));
+    expect(() => writeLegacyRooms(floor, rooms)).toThrow(/split or merged/);
+  });
+
+  it("refuses to merge a shared wall with its neighbour", () => {
+    const floor = twoRooms();
+    const rooms = editRoom(floor, "A", (r) => ({
+      ...r,
+      vertices: r.vertices.filter((v) => v.id !== "p4"),
+      walls: r.walls
+        .filter((w) => w.id !== "w2")
+        .map((w) => (w.id === "s#a" ? { ...w, endVertexId: "p5" } : w))
+    }));
+    expect(() => writeLegacyRooms(floor, rooms)).toThrow(/split or merged/);
+  });
+
+  it("anchors the other room from the floor as written when a shared wall moves past its anchor", () => {
+    const floor = twoRooms();
+    const next = writeLegacyRooms(
+      floor,
+      editRoom(floor, "A", (r) => ({
+        ...r,
+        vertices: r.vertices.map((v) => (v.id === "p1" || v.id === "p4" ? { ...v, xMm: 7000 } : v))
+      }))
+    );
+    expect(() => getRoomsStrict(next)).not.toThrow();
+    const anchorB = next.rooms[1].anchor;
+    expect(anchorB.xMm).toBeGreaterThan(7000);
+    expect(anchorB.xMm).toBeLessThan(8000);
+  });
+
+  it("removes a shared wall when both of its rooms are deleted", () => {
+    const next = writeLegacyRooms(twoRooms(), []);
+    expect(next).toEqual({ vertices: [], walls: [], rooms: [] });
+  });
+
+  it("does not let one room's unchanged copy undo the other room's edit of a shared wall", () => {
+    const floor = twoRooms();
+    const rooms = selectLegacyFloor({ floor }).rooms.map((p) => {
+      if (p.roomId === "A") {
+        return {
+          ...p,
+          room: {
+            ...p.room,
+            vertices: p.room.vertices.map((v) => (v.id === "p1" ? { ...v, yMm: -500 } : v)),
+            walls: p.room.walls.map((w) => (w.id === "s#a" ? { ...w, heightMm: 2500 } : w))
+          }
+        };
+      }
+      return {
+        ...p,
+        room: {
+          ...p.room,
+          vertices: p.room.vertices.map((v) => ({ ...v })),
+          walls: p.room.walls.map((w) => (w.id === "s#b" ? { ...w, name: "Long wall" } : { ...w }))
+        }
+      };
+    });
+    const next = writeLegacyRooms(floor, rooms);
+    expect(next.vertices.find((v) => v.id === "p1")?.yMm).toBe(-500);
+    const s = next.walls.find((w) => w.id === "s");
+    expect(s?.heightMm).toBe(2500);
+    expect(s?.sideNames).toEqual({ a: "East", b: "Long wall" });
   });
 });

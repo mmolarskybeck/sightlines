@@ -13,7 +13,7 @@ import { unitLeftNormalOrZero } from "../geometry/vector";
 import { getWallsWithGeometry, type WallWithGeometry } from "../geometry/walls";
 import { claimRoomFaces, deriveFaces, partitionRoomIndex, type PlanFace } from "./faces";
 import { writtenRoomsOf } from "./writtenRooms";
-import { surfaceId } from "./surfaceId";
+import { parseSurfaceId, surfaceId } from "./surfaceId";
 import type { FloorPlan, PlanWall, WallSide } from "./types";
 
 // One hangable (or open) face of a wall, oriented with the viewer on its left
@@ -300,15 +300,20 @@ function writtenRoomViews(floor: FloorPlan): RoomView[] {
   const wallById = new Map(floor.walls.map((w) => [w.id, w]));
   return written.map((placement): RoomView => {
     const { room } = placement;
-    const boundary = getWallsWithGeometry(room).map((wall): SurfaceView => ({
-      ...wall,
-      kind: "boundary",
-      wallId: wall.id,
-      side: wallById.get(wall.id)?.bodySide === "a" ? "b" : "a",
-      thicknessMm: wallById.get(wall.id)?.thicknessMm ?? 0,
-      startFloorMm: { xMm: wall.start.xMm, yMm: wall.start.yMm },
-      endFloorMm: { xMm: wall.end.xMm, yMm: wall.end.yMm }
-    }));
+    const boundary = getWallsWithGeometry(room).map((wall): SurfaceView => {
+      // A face of a shared wall is written as `W#a` / `W#b`.
+      const parsed = parseSurfaceId(wall.id);
+      const stored = wallById.get(parsed.wallId);
+      return {
+        ...wall,
+        kind: "boundary",
+        wallId: parsed.wallId,
+        side: parsed.side ?? (stored?.bodySide === "a" ? "b" : "a"),
+        thicknessMm: stored?.thicknessMm ?? 0,
+        startFloorMm: { xMm: wall.start.xMm, yMm: wall.start.yMm },
+        endFloorMm: { xMm: wall.end.xMm, yMm: wall.end.yMm }
+      };
+    });
     const partitions = room.freestandingWalls.map((fw): PartitionInput => ({
       wall: fw,
       roomId: room.id,
