@@ -1,6 +1,6 @@
 import type { Point } from "../geometry/polygon";
 import type { FreestandingWall, RoomPlacement, Wall } from "../project";
-import { componentIdByWallId, deriveFaces } from "./faces";
+import { componentIdByWallId, deriveFaces, isPointInFace, type PlanFace } from "./faces";
 import { faceOfPoint } from "./reconcileRooms";
 import type { FloorPlan } from "./types";
 
@@ -16,14 +16,27 @@ export function legacyRoomsView(floor: FloorPlan): RoomPlacement[] {
   for (const id of componentOf.values()) componentSize.set(id, (componentSize.get(id) ?? 0) + 1);
   const vertexById = new Map(floor.vertices.map((v) => [v.id, v]));
 
+  // Each room claims the smallest face holding its anchor that no earlier room
+  // claimed: no face holds two rooms (plan §3 invariant 3), and two rooms with
+  // identical footprints (separate components, same polygon, same anchor) each
+  // get their own. Equal areas go to the face whose walls come first in
+  // floor.walls, which is room order, since the migration writes walls room by
+  // room. A room left with no face is an invalid floor.
   // A legacy room's face is bounded by one side of every one of its walls:
   // side a for a CCW room, side b for a legacy CW one (migrateFloorV8ToV9).
+  const wallIndex = new Map(floor.walls.map((w, i) => [w.id, i]));
+  const firstWallIndex = (f: PlanFace) =>
+    Math.min(...f.halfEdges.map((h) => wallIndex.get(h.wallId) ?? Infinity));
+  const claimed = new Set<string>();
   const roomFaces = floor.rooms.map((r) => {
-    const face = faceOfPoint(floorFaces, r.anchor);
+    const face = floorFaces.faces
+      .filter((f) => !claimed.has(f.id) && isPointInFace(r.anchor, f, floorFaces))
+      .sort((p, q) => p.areaMm2 - q.areaMm2 || firstWallIndex(p) - firstWallIndex(q))[0];
     const side = face?.halfEdges[0]?.side;
     if (!face || !side || face.halfEdges.some((h) => h.side !== side)) {
       throw new Error(`Room ${r.id} has no legacy-representable face.`);
     }
+    claimed.add(face.id);
     return face;
   });
 

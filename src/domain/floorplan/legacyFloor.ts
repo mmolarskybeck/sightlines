@@ -15,6 +15,8 @@ const legacyFloorCache = new WeakMap<FloorPlan, Floor>();
 // still draw. Never consulted for a stored floor — schema validation, which
 // runs on every save and load, sees a fresh object and stays strict.
 const writtenRooms = new WeakMap<FloorPlan, RoomPlacement[]>();
+// Floors whose cached view came from writtenRooms rather than the derivation.
+const fallbackFloors = new WeakSet<FloorPlan>();
 
 // The legacy per-room view of a stored floor: every placement has zero offsets
 // and floor-space coordinates. Memoised on the floor object, so the result is
@@ -22,19 +24,31 @@ const writtenRooms = new WeakMap<FloorPlan, RoomPlacement[]>();
 export function selectLegacyFloor(project: { floor: FloorPlan }): Floor {
   const cached = legacyFloorCache.get(project.floor);
   if (cached) return cached;
-  let legacy: Floor;
   try {
-    legacy = { rooms: legacyRoomsView(project.floor) };
+    return selectLegacyFloorStrict(project.floor);
   } catch (error) {
     const written = writtenRooms.get(project.floor);
     if (!written) throw error;
-    legacy = { rooms: written };
+    fallbackFloors.add(project.floor);
+    return cacheLegacy(project.floor, { rooms: written });
   }
+}
+
+// The derived view only, never the preview fallback: throws when the floor has
+// no legacy view. Schema validation uses this, so its strictness does not
+// depend on whether the floor object it sees was the one a writer produced.
+export function selectLegacyFloorStrict(floor: FloorPlan): Floor {
+  const cached = legacyFloorCache.get(floor);
+  if (cached && !fallbackFloors.has(floor)) return cached;
+  return cacheLegacy(floor, { rooms: legacyRoomsView(floor) });
+}
+
+function cacheLegacy(floor: FloorPlan, legacy: Floor): Floor {
   // The view is shared by every reader of this floor, so mutating it would
   // change what they see without changing what is stored. Dev and test builds
   // freeze it so such a write throws instead of silently not saving.
   if (import.meta.env?.DEV) deepFreeze(legacy);
-  legacyFloorCache.set(project.floor, legacy);
+  legacyFloorCache.set(floor, legacy);
   return legacy;
 }
 

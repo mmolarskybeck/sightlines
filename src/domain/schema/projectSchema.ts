@@ -5,7 +5,7 @@ import { normalizeOpeningPairs } from "../placement/openingPairs";
 import { isMonitorArtwork, MONITOR_PEDESTAL_HEIGHT_MM } from "../geometry/monitorGlyphs";
 import { newId } from "../id";
 import { migrateFloorV8ToV9 } from "../floorplan/migrateV9";
-import { selectLegacyFloor } from "../floorplan/legacyFloor";
+import { selectLegacyFloor, selectLegacyFloorStrict } from "../floorplan/legacyFloor";
 import type { FloorPlan } from "../floorplan/types";
 
 const displayUnitSchema = z.enum(["in", "ft", "cm", "m"]);
@@ -502,7 +502,7 @@ const floorPlanSchema = z
     // project back to the legacy per-room shape. Refusing it here keeps a bad
     // write out of storage and a bad file from crashing the first render.
     try {
-      selectLegacyFloor({ floor: floor as FloorPlan });
+      selectLegacyFloorStrict(floor as FloorPlan);
     } catch (error) {
       issue(error instanceof Error ? error.message : "Floor has no legacy room view.", ["rooms"]);
     }

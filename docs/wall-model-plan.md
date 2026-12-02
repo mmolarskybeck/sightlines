@@ -1,6 +1,6 @@
 # Wall-Centric Spatial Model — Refactor Plan
 
-Status: **ACCEPTED 2026-12-01** (revised after a Codex review the same day). **Phases 0–2 built 2026-12-01, uncommitted** (`src/test/wallModelCorpus.ts` + goldens; `src/domain/floorplan/`; schema v9 with `src/domain/floorplan/legacyFloor.ts`). Phase 3 next. This doc owns the walls/rooms refactor until it ships. When it ships, `docs/plan.md` §4.2 and `docs/decisions.md` take over and this file moves to `docs/archive/`.
+Status: **ACCEPTED 2026-12-01** (revised after a Codex review the same day). **Phases 0–2 committed 2026-12-01 (707a14f)** (`src/test/wallModelCorpus.ts` + goldens; `src/domain/floorplan/`; schema v9 with `src/domain/floorplan/legacyFloor.ts`). Phase 3 next. This doc owns the walls/rooms refactor until it ships. When it ships, `docs/plan.md` §4.2 and `docs/decisions.md` take over and this file moves to `docs/archive/`.
 
 Inputs: four design conversations (“rooms and walls”, “wall model 1/2”, “wall thickness”). Each one said it had not checked its claims against the repository. §1 does that check. Settled user decisions are tagged USER DECISION (§9).
 
@@ -204,7 +204,8 @@ Exit: unit tests; round-trip `legacyRoomsView(migrateV9(f)) ≡ bake(f)` on the 
 - **As built (2026-12-01):**
   - The seam is `selectLegacyFloor(project)` (memoised legacy `Floor`) and `floorPlanFromLegacyRooms(rooms)` in `src/domain/floorplan/legacyFloor.ts`. There is no thickness/`bodySide` copy: nothing in Phase 2 can set them, so re-running the restructure is exact. Room counts read `project.floor.rooms.length` directly.
   - Legacy **clockwise** rooms are kept: their interior is side b, so they migrate with `bodySide: "a"` and `sideNames.b`, and the legacy view reads whichever side bounds the room.
-  - A floor written by `floorPlanFromLegacyRooms` remembers its input. `selectLegacyFloor` falls back to it only when the derived view throws, which happens only for a self-intersecting vertex-drag preview. Stored floors stay strict: `floorPlanSchema` rejects a floor with no legacy view, and every save and load validates.
+  - Each room claims the smallest *unclaimed* face holding its anchor, so two rooms with identical footprints keep their own walls (ties go to room order), and a v9 file with two rooms in one face is rejected.
+  - A floor written by `floorPlanFromLegacyRooms` remembers its input. `selectLegacyFloor` falls back to it only when the derived view throws, which happens only for a self-intersecting vertex-drag preview. Stored floors stay strict: `floorPlanSchema` validates with `selectLegacyFloorStrict`, which never uses the fallback, and every save and load validates.
   - The v8→v9 step validates the legacy floor with the v8 schema first and reports failures in the usual message format.
   - Goldens: every floor-space output is byte-identical. The only diffs are room-local fields: placement offsets are now 0, and room vertices and `getProjectPlaceableWalls` start/end are now floor space.
 
