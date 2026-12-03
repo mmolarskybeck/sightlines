@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 import { parseSurfaceId, surfaceId, toFaceX, toRefX } from "./surfaceId";
 
 describe("surfaceId", () => {
-  it("round trips both sides", () => {
-    expect(parseSurfaceId(surfaceId("w1", "a"))).toEqual({ wallId: "w1", side: "a" });
+  it("spells side a bare and side b as W#b", () => {
+    expect(surfaceId("w1", "a")).toBe("w1");
+    expect(surfaceId("w1", "b")).toBe("w1#b");
     expect(parseSurfaceId(surfaceId("w1", "b"))).toEqual({ wallId: "w1", side: "b" });
+  });
+
+  it("still reads the pre-v10 W#a spelling, for migrations", () => {
+    expect(parseSurfaceId("w1#a")).toEqual({ wallId: "w1", side: "a" });
   });
 
   it("returns a null side for a bare wall id", () => {

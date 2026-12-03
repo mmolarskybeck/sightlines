@@ -1,3 +1,4 @@
+import { mirrorDoorLeaf } from "../geometry/sharedWalls";
 import { describe, expect, it } from "vitest";
 import { tapeMeasureReport } from "../../test/tapeMeasureReport";
 import { wallModelCorpus } from "../../test/wallModelCorpus";
@@ -45,22 +46,58 @@ describe("floorTapeMeasure", () => {
 });
 
 describe("normalizeSurfaceIds", () => {
-  const base = { widthMm: 100, heightMm: 100, xMm: 0, yMm: 0 };
+  const base = { widthMm: 100, heightMm: 100, xMm: 1000, yMm: 0 };
+  // w1 bounds a CCW room (interior side a); w2 a legacy CW room (bodySide "a").
+  const floor: FloorDoc["floor"] = {
+    vertices: [
+      { id: "v1", xMm: 0, yMm: 0 },
+      { id: "v2", xMm: 4000, yMm: 0 }
+    ],
+    walls: [
+      { id: "w1", startVertexId: "v1", endVertexId: "v2", heightMm: 3000, thicknessMm: 0, bodySide: "b", name: "W1" },
+      { id: "w2", startVertexId: "v2", endVertexId: "v1", heightMm: 3000, thicknessMm: 0, bodySide: "a", name: "W2" }
+    ],
+    rooms: []
+  };
   const doc = (objects: unknown[]): FloorDoc => ({
-    floor: { vertices: [], walls: [], rooms: [] },
+    floor,
     wallObjects: objects as WallObject[],
     referenceMeasurements: []
   });
 
-  it("leaves a door on a bare id bare", () => {
-    const out = normalizeSurfaceIds(doc([{ ...base, id: "d", kind: "door", wallId: "w1" }]));
-    expect(out.wallObjects[0].wallId).toBe("w1");
+  it("leaves a bare id on a side-a room wall alone, doors included", () => {
+    const out = normalizeSurfaceIds(
+      doc([
+        { ...base, id: "d", kind: "door", wallId: "w1" },
+        { ...base, id: "a", kind: "artwork", wallId: "w1" }
+      ])
+    );
+    expect(out.wallObjects.map((o) => o.wallId)).toEqual(["w1", "w1"]);
   });
 
-  it("turns an artwork on a bare id into side a and does not mutate", () => {
-    const input = doc([{ ...base, id: "a", kind: "artwork", wallId: "w1" }]);
+  it("respells a pre-v10 partition face W#a as the bare id and does not mutate", () => {
+    const input = doc([{ ...base, id: "a", kind: "artwork", wallId: "p1#a" }]);
     const out = normalizeSurfaceIds(input);
-    expect(out.wallObjects[0].wallId).toBe("w1#a");
-    expect(input.wallObjects[0].wallId).toBe("w1");
+    expect(out.wallObjects[0].wallId).toBe("p1");
+    expect(input.wallObjects[0].wallId).toBe("p1#a");
+  });
+
+  it("moves a clockwise room's door to side b, mirrored", () => {
+    const out = normalizeSurfaceIds(
+      doc([
+        {
+          ...base,
+          id: "d",
+          kind: "door",
+          wallId: "w2",
+          leaf: { hingeAtStart: true, swingsToLeft: true }
+        }
+      ])
+    );
+    expect(out.wallObjects[0]).toMatchObject({
+      wallId: "w2#b",
+      xMm: 3000,
+      leaf: mirrorDoorLeaf({ hingeAtStart: true, swingsToLeft: true })
+    });
   });
 });

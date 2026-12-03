@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Project, WallObject } from "../project";
 import { clearOpeningPartners, normalizeOpeningPairs } from "./openingPairs";
 import { floorPlanFromLegacyRooms } from "../floorplan/legacyFloor";
+import { wallModelCorpus } from "../../test/wallModelCorpus";
 
 function door(id: string, connectsToObjectId?: string, wallId = "wall-1"): WallObject {
   return {
@@ -31,8 +32,8 @@ function window(id: string, connectsToObjectId?: string, wallId = "wall-1"): Wal
   };
 }
 
-// normalizeOpeningPairs reads only wallObjects, so a minimal stand-in keeps
-// these tests about pairing rather than floor geometry.
+// normalizeOpeningPairs reads wallObjects, and the floor only to ask whether a
+// face is a partition's, so a minimal stand-in keeps these tests about pairing.
 function projectWith(wallObjects: WallObject[]): Project {
   return { wallObjects } as unknown as Project;
 }
@@ -136,14 +137,19 @@ describe("normalizeOpeningPairs", () => {
     expect(partnerOf(mismatched.project, "w1")).toBeUndefined();
   });
 
-  it("severs a pair anchored to a partition face", () => {
-    const before = projectWith([
-      door("d1", "d2", "partition-1#a"),
-      door("d2", "d1", "wall-2")
-    ]);
-    const { project } = normalizeOpeningPairs(before);
-    expect(partnerOf(project, "d1")).toBeUndefined();
-    expect(partnerOf(project, "d2")).toBeUndefined();
+  it("severs a pair anchored to a partition face, on either side", () => {
+    // Partition-ness comes from the floor, never the id's spelling: side a of
+    // partition A-p1 is the bare id A-p1.
+    const { floor } = wallModelCorpus.find((e) => e.name === "partitions")!.project;
+    for (const face of ["A-p1", "A-p1#b"]) {
+      const before = {
+        ...projectWith([door("d1", "d2", face), door("d2", "d1", "wall-2")]),
+        floor
+      };
+      const { project } = normalizeOpeningPairs(before);
+      expect(partnerOf(project, "d1"), face).toBeUndefined();
+      expect(partnerOf(project, "d2"), face).toBeUndefined();
+    }
   });
 
   it("is idempotent", () => {

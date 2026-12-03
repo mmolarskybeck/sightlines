@@ -334,9 +334,9 @@ function fixturePartitions(): CorpusEntry {
     { xMm: 9700, yMm: 6000 }
   );
   fx.project = renamePartition(renamePartition(p2.project, "A", p1.wallId, "A-p1"), "A", p2.wallId, "A-p2");
-  fx.hang("part-art-1", "A-p1#a", 1000);
+  fx.hang("part-art-1", "A-p1", 1000);
   fx.hang("part-art-2", "A-p1#b", 2000);
-  fx.hang("part-art-3", "A-p2#a", 1500);
+  fx.hang("part-art-3", "A-p2", 1500);
   return done(fx);
 }
 

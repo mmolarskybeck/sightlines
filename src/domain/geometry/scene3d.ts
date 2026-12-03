@@ -11,7 +11,7 @@ import type {
 } from "../project";
 import { effectiveDisplayAs, effectiveWallArtworkDepthMm } from "../placement/artworkForm";
 import { resolveFloorStandsOn } from "../placement/floorRiders";
-import { getFreestandingFaces } from "./freestandingWalls";
+import { faceWallId, getFreestandingFaces } from "./freestandingWalls";
 import { buildFloorWallsById, evaluateOpeningPairWith } from "./openingConnections";
 import { isPointInPolygon, signedAreaMm2 } from "./polygon";
 import { unitLeftNormalOrZero } from "./vector";
@@ -560,7 +560,7 @@ function deriveRoom(
   const faceById = new Map(getFreestandingFaces(room).map((face) => [face.id, face]));
   const freestandingWalls: FreestandingWall3d[] = room.freestandingWalls.map((partition) => {
     const faces = (["a", "b"] as const).map((side) => {
-      const face = faceById.get(`${partition.id}#${side}`)!;
+      const face = faceById.get(faceWallId(partition.id, side))!;
       const start = transformPoint(face.start, placement);
       const end = transformPoint(face.end, placement);
       const lengthMm = Math.hypot(end.xMm - start.xMm, end.yMm - start.yMm);

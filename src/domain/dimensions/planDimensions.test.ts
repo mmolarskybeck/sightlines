@@ -392,7 +392,7 @@ describe("derivePlanWallGapsAllObjects", () => {
     // would otherwise project a full-length band over it (gap 950, on the
     // viewer side) and flatten the chain — only the own-face gate stops it.
     // p2, a genuinely separate slab, still splits at [1950,2050].
-    const face = wall("p1#a", "room", [0, 0], [4000, 0]);
+    const face = wall("p1", "room", [0, 0], [4000, 0]);
     const gaps = derivePlanWallGapsAllObjects({
       objects: [
         { id: "a", xMm: 800, widthMm: 400 },

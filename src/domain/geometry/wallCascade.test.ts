@@ -249,7 +249,7 @@ describe("getWallOpenEligibility", () => {
 
   it("blocks a partition face and an already-open wall", () => {
     const p = project([withPartition(room("room-a", 0))]);
-    expect(getWallOpenEligibility(p, "partition-1#a")).toEqual({
+    expect(getWallOpenEligibility(p, "partition-1")).toEqual({
       status: "blocked",
       reason: "partition-face"
     });
@@ -558,7 +558,7 @@ describe("isHangableWall", () => {
     expect(isHangableWall(opened, A_NORTH)).toBe(false);
     expect(isHangableWall(opened, A_EAST)).toBe(true);
     // Partition faces are never openable, so they are always hangable.
-    expect(isHangableWall(opened, "partition-1#a")).toBe(true);
+    expect(isHangableWall(opened, "partition-1")).toBe(true);
     // An unknown id is not an open wall; placement guards reject it elsewhere.
     expect(isHangableWall(opened, "nope")).toBe(true);
   });

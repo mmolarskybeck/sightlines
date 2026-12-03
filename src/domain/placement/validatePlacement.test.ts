@@ -71,7 +71,7 @@ describe("partition faces", () => {
           id: "art-a",
           kind: "artwork",
           artworkId: "art-a",
-          wallId: "room-main-partition-1#a",
+          wallId: "room-main-partition-1",
           xMm: feetToMm(5),
           yMm: inchesToMm(57),
           widthMm: feetToMm(2),
@@ -103,7 +103,7 @@ describe("partition faces", () => {
           id: "art-off",
           kind: "artwork",
           artworkId: "art-off",
-          wallId: "room-main-partition-1#a",
+          wallId: "room-main-partition-1",
           xMm: feetToMm(20), // partition is only ~10 ft long
           yMm: inchesToMm(57),
           widthMm: feetToMm(2),
@@ -116,7 +116,7 @@ describe("partition faces", () => {
     expect(warnings).toEqual([
       expect.objectContaining({
         wallObjectId: "art-off",
-        wallId: "room-main-partition-1#a",
+        wallId: "room-main-partition-1",
         message: "Placement extends beyond the wall's length."
       })
     ]);

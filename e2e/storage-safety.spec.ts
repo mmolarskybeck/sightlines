@@ -715,7 +715,7 @@ test.describe("corruption recovery", () => {
   });
 });
 
-test.describe("shared-opening load repair durability", () => {
+test.describe("v10 twin-wall merge on open", () => {
   const REPAIR_ID = "repair-project-e2e";
   const ROOM_SIZE = { widthMm: 4000, depthMm: 3000, heightMm: 2500 };
 
@@ -814,39 +814,6 @@ test.describe("shared-opening load repair durability", () => {
     }, { id: projectId, database: { name: DB_NAME, version: DB_VERSION } });
   }
 
-  // Every recovery snapshot held for this project, oldest first, reduced to the
-  // door links so an assertion can say which document each copy holds.
-  function readSnapshotDoors(page: Page, projectId: string) {
-    return page.evaluate(async ({ id, database }) => {
-      const db: IDBDatabase = await new Promise((resolve, reject) => {
-        const request = indexedDB.open(database.name, database.version);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      type SnapshotRecord = {
-        projectId: string;
-        project: { wallObjects: { id: string; connectsToObjectId?: string }[] };
-      };
-      const records: SnapshotRecord[] = await new Promise((resolve, reject) => {
-        const request = db
-          .transaction("projectSnapshots", "readonly")
-          .objectStore("projectSnapshots")
-          .getAll();
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      db.close();
-      return records
-        .filter((record) => record.projectId === id)
-        .map((record) =>
-          record.project.wallObjects.map((object) => ({
-            id: object.id,
-            partner: object.connectsToObjectId ?? null
-          }))
-        );
-    }, { id: projectId, database: { name: DB_NAME, version: DB_VERSION } });
-  }
-
   // Boot once so the DB and its schema exist, write the unrepaired document in
   // as the newest project, then reload so boot opens it.
   async function seedRepairableProject(page: Page) {
@@ -870,45 +837,28 @@ test.describe("shared-opening load repair durability", () => {
     await expect(page.locator(".app-main")).toBeVisible();
   }
 
-  test("writes the repair to storage and survives a reload, original recoverable", async ({
+  // v10 (docs/wall-model-plan.md §5): the two touching rooms' walls merge into
+  // one shared wall, and the two never-linked doors on it are one hole, so room
+  // B's copy goes and room A's shows through. No pair links survive. Opening
+  // does not write the migrated document back; the next save does.
+  test("merges the twin walls on open and saves one door on the next edit", async ({
     page
   }) => {
     await seedRepairableProject(page);
-
-    // The app says what it did, and settles on a save state it can honour.
-    await expect(
-      page.getByText("One shared opening was linked while opening this project.")
-    ).toBeVisible();
-    await expect(page.locator("button.status-badge")).toHaveText(/Saved/);
-
-    // The claim under test: the REPAIRED document is what storage now holds.
-    await expect
-      .poll(() => readStoredDoors(page, REPAIR_ID))
-      .toEqual([
-        { id: "door-a", partner: "door-b" },
-        { id: "door-b", partner: "door-a" }
-      ]);
-
-    // ...and the pre-repair original was not simply thrown away: a recovery
-    // copy of it exists, so overwriting the user's document is reversible.
-    const snapshots = await readSnapshotDoors(page, REPAIR_ID);
-    expect(snapshots).toContainEqual([
-      { id: "door-a", partner: null },
-      { id: "door-b", partner: null }
-    ]);
-
-    // A reload gets the repaired document back — and does not have to repair it
-    // a second time, which is exactly what "durable" means here.
-    await page.reload();
-    await expect(page.locator(".app-main")).toBeVisible();
     await expect(page.locator("button.status-badge")).toHaveText(/Saved/);
     await expect(
       page.getByText("One shared opening was linked while opening this project.")
     ).toHaveCount(0);
-    expect(await readStoredDoors(page, REPAIR_ID)).toEqual([
-      { id: "door-a", partner: "door-b" },
-      { id: "door-b", partner: "door-a" }
-    ]);
+
+    await renameProject(page, "Shared Opening Show (merged)");
+    await expect(page.locator("button.status-badge")).toHaveText(/Saved/);
+    await expect
+      .poll(() => readStoredDoors(page, REPAIR_ID))
+      .toEqual([{ id: "door-a", partner: null }]);
+
+    await page.reload();
+    await expect(page.locator(".app-main")).toBeVisible();
+    expect(await readStoredDoors(page, REPAIR_ID)).toEqual([{ id: "door-a", partner: null }]);
   });
 });
 

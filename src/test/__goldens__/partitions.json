@@ -220,7 +220,7 @@
         "object": {
           "id": "part-art-1",
           "kind": "artwork",
-          "wallId": "A-p1#a",
+          "wallId": "A-p1",
           "artworkId": "part-art-1",
           "xMm": 1000,
           "yMm": 1450,
@@ -272,7 +272,7 @@
         "object": {
           "id": "part-art-3",
           "kind": "artwork",
-          "wallId": "A-p2#a",
+          "wallId": "A-p2",
           "artworkId": "part-art-3",
           "xMm": 1500,
           "yMm": 1450,
@@ -398,7 +398,7 @@
             "freestandingWallId": "A-p1",
             "faces": [
               {
-                "wallId": "A-p1#a",
+                "wallId": "A-p1",
                 "start": {
                   "xMm": 3000,
                   "yMm": 4152.4
@@ -471,7 +471,7 @@
             "freestandingWallId": "A-p2",
             "faces": [
               {
-                "wallId": "A-p2#a",
+                "wallId": "A-p2",
                 "start": {
                   "xMm": 9547.6,
                   "yMm": 2000
@@ -781,7 +781,7 @@
         }
       ]
     },
-    "A-p1#a": {
+    "A-p1": {
       "wallLengthMm": 4000,
       "wallHeightMm": 3000,
       "floorLineSvgY": 3000,
@@ -791,7 +791,7 @@
           "object": {
             "id": "part-art-1",
             "kind": "artwork",
-            "wallId": "A-p1#a",
+            "wallId": "A-p1",
             "artworkId": "part-art-1",
             "xMm": 1000,
             "yMm": 1450,
@@ -881,7 +881,7 @@
       "monitorGhosts": [],
       "partitionProfiles": []
     },
-    "A-p2#a": {
+    "A-p2": {
       "wallLengthMm": 4000,
       "wallHeightMm": 3000,
       "floorLineSvgY": 3000,
@@ -891,7 +891,7 @@
           "object": {
             "id": "part-art-3",
             "kind": "artwork",
-            "wallId": "A-p2#a",
+            "wallId": "A-p2",
             "artworkId": "part-art-3",
             "xMm": 1500,
             "yMm": 1450,
@@ -1045,16 +1045,16 @@
       "isOpenSide": false
     },
     {
-      "id": "A-p1#a",
+      "id": "A-p1",
       "roomId": "A",
       "name": "Partition 1 · Side A",
       "start": {
-        "id": "A-p1#a:start",
+        "id": "A-p1:start",
         "xMm": 3000,
         "yMm": 4152.4
       },
       "end": {
-        "id": "A-p1#a:end",
+        "id": "A-p1:end",
         "xMm": 7000,
         "yMm": 4152.4
       },
@@ -1081,16 +1081,16 @@
       "isOpenSide": false
     },
     {
-      "id": "A-p2#a",
+      "id": "A-p2",
       "roomId": "A",
       "name": "Partition 2 · Side A",
       "start": {
-        "id": "A-p2#a:start",
+        "id": "A-p2:start",
         "xMm": 9547.6,
         "yMm": 2000
       },
       "end": {
-        "id": "A-p2#a:end",
+        "id": "A-p2:end",
         "xMm": 9547.6,
         "yMm": 6000
       },

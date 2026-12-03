@@ -45,7 +45,7 @@ function rectWalls(sideNames?: string[]): PlanWall[] {
 describe("surfaceLabels", () => {
   it("names a rect's interior by compass and the exterior by the room", () => {
     const labels = surfaceLabels(floorOf(RECT, rectWalls(), [room("r", "Gallery 1", 3000, 2000)]));
-    expect(["w0", "w1", "w2", "w3"].map((w) => labels.get(`${w}#a`))).toEqual([
+    expect(["w0", "w1", "w2", "w3"].map((w) => labels.get(`${w}`))).toEqual([
       "North wall",
       "East wall",
       "South wall",
@@ -59,7 +59,7 @@ describe("surfaceLabels", () => {
     const labels = surfaceLabels(
       floorOf(RECT, rectWalls(names), [room("r", "Gallery 1", 3000, 2000)])
     );
-    expect(["w0", "w1", "w2", "w3"].map((w) => labels.get(`${w}#a`))).toEqual(names);
+    expect(["w0", "w1", "w2", "w3"].map((w) => labels.get(`${w}`))).toEqual(names);
   });
 
   it("names a divider's two faces room-relatively", () => {
@@ -83,7 +83,7 @@ describe("surfaceLabels", () => {
     const labels = surfaceLabels(
       floorOf(ps, walls, [room("L", "Left", 2000, 3000), room("R", "Right", 8000, 3000)])
     );
-    expect(labels.get("div#a")).toBe("East wall");
+    expect(labels.get("div")).toBe("East wall");
     expect(labels.get("div#b")).toBe("West wall");
   });
 
@@ -99,7 +99,7 @@ describe("surfaceLabels", () => {
     const ids = ["a", "b", "c", "d", "e", "f"];
     const walls = ids.map((id, i) => wall(`w-${id}`, id, ids[(i + 1) % ids.length]));
     const labels = surfaceLabels(floorOf(ps, walls, [room("r", "L", 1000, 1000)]));
-    const interior = walls.map((w) => labels.get(`${w.id}#a`));
+    const interior = walls.map((w) => labels.get(`${w.id}`));
     expect(new Set(interior)).toEqual(
       new Set(["North wall", "East wall", "South wall", "East wall 2", "South wall 2", "West wall"])
     );
@@ -120,8 +120,8 @@ describe("surfaceLabels", () => {
       wall("ant", "q0", "q1", { name: "Partition 1" })
     ];
     const labels = surfaceLabels(floorOf(ps, walls, [room("r", "Gallery 1", 3500, 2500)]));
-    expect(labels.get("solo#a")).toBe("Wall 7 · Side A");
+    expect(labels.get("solo")).toBe("Wall 7 · Side A");
     expect(labels.get("solo#b")).toBe("Wall 7 · Side B");
-    expect(labels.get("ant#a")).toBe("Partition 1 · Side A");
+    expect(labels.get("ant")).toBe("Partition 1 · Side A");
   });
 });

@@ -54,9 +54,9 @@ export const NODE_EPSILON_MM = 0.5;
 // Enclosed areas smaller than this are never auto-roomed (plan §4).
 export const MIN_AUTO_ROOM_AREA_MM2 = 1_000_000;
 
-// The slice of a project the floorplan edits read and write. Wall objects and
-// elevation measurements reference surfaces (`W#a` / `W#b`) or, for doors and
-// windows, the bare wall id — the post-v10 spelling (plan §3).
+// The slice of a project the floorplan edits read and write. Wall objects
+// (doors and windows included) and elevation measurements reference a face:
+// `surfaceId(W, side)`, the bare id for side a and `W#b` for side b (plan §3).
 export type FloorDoc = {
   floor: FloorPlan;
   wallObjects: WallObject[];

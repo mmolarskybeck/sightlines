@@ -18,6 +18,8 @@ import {
   type WallPanel3d
 } from "./scene3d";
 import { floorPlanFromLegacyRooms } from "../floorplan/legacyFloor";
+import { parseSurfaceId } from "../floorplan/surfaceId";
+import { normalizeSurfaceIds } from "../floorplan/tapeMeasure";
 
 // Build a closed wall loop from an ordered vertex ring.
 function makeRoom(
@@ -60,6 +62,15 @@ function makeProject(
   objects: { wallObjects?: WallObject[]; floorObjects?: FloorObject[] } = {}
 ): Project {
   const now = new Date("2026-07-07T00:00:00.000Z").toISOString();
+  // Objects are authored legacy-style (bare ids, reference frame) and pass
+  // through the v10 id normalisation, as a migrated document would: on a
+  // clockwise room's wall they land on side b, mirrored.
+  const floor = floorPlanFromLegacyRooms(placements);
+  const { wallObjects } = normalizeSurfaceIds({
+    floor,
+    wallObjects: objects.wallObjects ?? [],
+    referenceMeasurements: []
+  });
   return {
     id: "test-project",
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -67,9 +78,9 @@ function makeProject(
     unit: "m",
     defaultWallHeightMm: 2500,
     defaultCenterlineHeightMm: 1450,
-    floor: floorPlanFromLegacyRooms(placements),
+    floor,
     checklistArtworkIds: [],
-    wallObjects: objects.wallObjects ?? [],
+    wallObjects,
     floorObjects: objects.floorObjects ?? [],
     createdAt: now,
     updatedAt: now
@@ -487,8 +498,8 @@ describe("deriveScene3d — wall artworks (M2)", () => {
     }
   });
 
-  it("remaps wall-local x on walls whose endpoints were swapped by CW normalisation", () => {
-    // Swapping a clockwise wall's endpoints must mirror its wall-local x.
+  it("reads a clockwise room's wall objects on side b, at the same floor point", () => {
+    // v10 moves a CW room's object to side b at L - x; side b runs end -> start.
     const artwork = makeArtwork("art-1");
     const scene = deriveScene3d(
       makeProject([makePlacement(makeRoom("room-a", CW_RECT, 2500))], {
@@ -508,7 +519,7 @@ describe("deriveScene3d — wall artworks (M2)", () => {
       new Map([[artwork.id, artwork]])
     );
 
-    const wall = scene.rooms[0].walls.find((w) => w.wallId === "room-a-wall-0");
+    const wall = scene.rooms[0].walls.find((w) => w.wallId === "room-a-wall-0#b");
     expect(wall?.artworks[0]?.xMm).toBe(2000);
     expect(wall?.start).toEqual({ xMm: 0, yMm: 3000 });
   });
@@ -694,7 +705,7 @@ describe("deriveScene3d — door/window holes (M3)", () => {
         wallObjects: [opening]
       })
     );
-    return scene.rooms[0].walls.find((w) => w.wallId === "room-a-wall-0")!;
+    return scene.rooms[0].walls.find((w) => parseSurfaceId(w.wallId).wallId === "room-a-wall-0")!;
   }
 
   it("derives a door as a floor-to-top cutout regardless of its stored center", () => {
@@ -756,7 +767,7 @@ describe("deriveScene3d — door/window holes (M3)", () => {
     expect(wall.holes).toEqual([]);
   });
 
-  it("remaps hole x extents on walls swapped by CW normalisation", () => {
+  it("keeps a clockwise room's door hole at the same floor point after v10", () => {
     const wall = deriveWall0(
       makeOpening("door", { xMm: 1000, widthMm: 800, heightMm: 2000 }),
       CW_RECT
@@ -877,7 +888,9 @@ describe("deriveScene3d — hinged-door leaf (spec §6)", () => {
         wallObjects: [makeHingedOpening({ wallId: "room-a-wall-0" })]
       })
     );
-    return scene.rooms[0].walls.find((wall) => wall.wallId === "room-a-wall-0")!;
+    return scene.rooms[0].walls.find(
+      (wall) => parseSurfaceId(wall.wallId).wallId === "room-a-wall-0"
+    )!;
   }
 
   it("keeps a standalone hinged door's hole from also being capped", () => {
@@ -896,11 +909,9 @@ describe("deriveScene3d — hinged-door leaf (spec §6)", () => {
     const ccwWall = deriveWall0Hinged(CCW_RECT);
     const cwWall = deriveWall0Hinged(CW_RECT);
 
-    // Same authored leaf (hingeAtStart: true) on both — deriveRoom swaps the
-    // CW room's panel endpoints (scene3d.ts:258-273) to keep the left-normal
-    // pointing inward, which reverses panel-local x relative to authored x.
-    // The hinge has to follow that swap or a stored/imported clockwise room
-    // would silently draw the leaf on the wrong jamb.
+    // Same authored leaf (hingeAtStart: true) on both. v10 moves the CW room's
+    // door to side b, which runs end -> start, and mirrors the leaf, so the
+    // hinge stays on the same physical jamb.
     expect(ccwWall.holes[0].leaf).toEqual({ hingeAtMinX: true });
     expect(cwWall.holes[0].leaf).toEqual({ hingeAtMinX: false });
   });
@@ -1381,7 +1392,7 @@ describe("deriveScene3d — partitions", () => {
 
     expect(partition.freestandingWallId).toBe("room-a-partition-1");
     expect(partition.faces).toHaveLength(2);
-    expect(partition.faces[0].wallId).toBe("room-a-partition-1#a");
+    expect(partition.faces[0].wallId).toBe("room-a-partition-1");
     expect(partition.faces[1].wallId).toBe("room-a-partition-1#b");
     expect(partition.capOutline).toEqual({
       start: { xMm: 1000, yMm: 1500 },
@@ -1412,7 +1423,7 @@ describe("deriveScene3d — partitions", () => {
             id: "art-a",
             kind: "artwork",
             artworkId: "art-a",
-            wallId: "room-a-partition-1#a",
+            wallId: "room-a-partition-1",
             xMm: 500,
             yMm: 1450,
             widthMm: 600,

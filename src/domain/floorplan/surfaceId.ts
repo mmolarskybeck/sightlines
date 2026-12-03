@@ -1,7 +1,12 @@
 import type { WallSide } from "./types";
 
+// Side a of every wall is spelled with the bare wall id and side b as `W#b`
+// (v10, plan §3). The rule depends only on (wall, side), never on whether the
+// wall bounds a room, is shared or is a partition, so no topology edit ever
+// renames a face. `W#a` is the pre-v10 partition spelling; parseSurfaceId still
+// reads it so migrations can rewrite it.
 export function surfaceId(wallId: string, side: WallSide): string {
-  return `${wallId}#${side}`;
+  return side === "a" ? wallId : `${wallId}#b`;
 }
 
 export function parseSurfaceId(id: string): { wallId: string; side: WallSide | null } {

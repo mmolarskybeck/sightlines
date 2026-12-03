@@ -140,7 +140,7 @@ function resolveLivePartner(
   if (partnerId === undefined) return null;
   const partner = project.wallObjects.find((object) => object.id === partnerId);
   if (!partner || (partner.kind !== "door" && partner.kind !== "window")) return null;
-  if (!isStructurallyValidPair(target, partner)) return null;
+  if (!isStructurallyValidPair(target, partner, project.floor)) return null;
   return partner;
 }
 

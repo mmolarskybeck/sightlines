@@ -69,13 +69,13 @@ function project(floor: FloorPlan, wallObjects: WallObject[]): Project {
 describe("throughOpenings", () => {
   it("shows a door on the other face of a shared wall, mirrored", () => {
     const floor = sharedFloor();
-    const objects = [door("d1", "s#a", 1000), artwork("art", "s#a", 2000)];
+    const objects = [door("d1", "s", 1000), artwork("art", "s", 2000)];
 
     expect(throughOpenings(floor, objects, "s#b")).toEqual([
       { ...objects[0], wallId: "s#b", xMm: 2000, leaf: { hingeAtStart: false, swingsToLeft: false } }
     ]);
     // Artworks hang on one face only, and a face never shows its own openings.
-    expect(throughOpenings(floor, objects, "s#a")).toEqual([]);
+    expect(throughOpenings(floor, objects, "s")).toEqual([]);
     expect(throughCopyOf(floor, objects, "d1")?.wallId).toBe("s#b");
     expect(throughCopyOf(floor, objects, "art")).toBeNull();
   });
@@ -83,7 +83,7 @@ describe("throughOpenings", () => {
   it("puts the mirrored copy at the same floor point", () => {
     const floor = sharedFloor();
     const objects = [door("d1", "s#b", 700)];
-    const copy = throughOpenings(floor, objects, "s#a")[0];
+    const copy = throughOpenings(floor, objects, "s")[0];
     const at = (id: string, xMm: number) => {
       const s = getSurface(floor, id)!;
       const t = xMm / s.lengthMm;
@@ -92,7 +92,7 @@ describe("throughOpenings", () => {
         yMm: s.startFloorMm.yMm + (s.endFloorMm.yMm - s.startFloorMm.yMm) * t
       };
     };
-    expect(at("s#a", copy.xMm)).toEqual(at("s#b", 700));
+    expect(at("s", copy.xMm)).toEqual(at("s#b", 700));
   });
 
   it("is empty on a floor without shared walls", () => {
@@ -113,7 +113,7 @@ describe("throughOpenings", () => {
 
   it("lists a face's own objects, then the openings through it", () => {
     const floor = sharedFloor();
-    const objects = [door("d1", "s#a", 1000), artwork("art", "s#b", 500), door("d2", "e1", 900)];
+    const objects = [door("d1", "s", 1000), artwork("art", "s#b", 500), door("d2", "e1", 900)];
     expect(sameSurfaceObjects(floor, objects, "s#b").map((o) => [o.id, o.xMm])).toEqual([
       ["art", 500],
       ["d1", 2000]
@@ -123,7 +123,7 @@ describe("throughOpenings", () => {
 
 describe("through openings in placement checks", () => {
   it("blocks an opening slot on one face with a door stored on the other", () => {
-    const p = project(sharedFloor(), [door("d1", "s#a", 1000)]);
+    const p = project(sharedFloor(), [door("d1", "s", 1000)]);
     const faceB = getSurface(p.floor, "s#b")!;
     const size = { widthMm: 900, heightMm: 2100 };
     expect(isOpeningSlotFree(p, faceB, size, 1050, 2000, null)).toBe(false);
@@ -131,26 +131,26 @@ describe("through openings in placement checks", () => {
   });
 
   it("reports an artwork over a door from either face", () => {
-    const p = project(sharedFloor(), [door("d1", "s#a", 1000), artwork("art", "s#b", 2000)]);
+    const p = project(sharedFloor(), [door("d1", "s", 1000), artwork("art", "s#b", 2000)]);
     const fromArtwork = validateWallObjectPlacements(p, ["art"]);
     expect(fromArtwork.map((w) => w.id)).toEqual(["art:collision:d1"]);
     const fromDoor = validateWallObjectPlacements(p, ["d1"]);
-    expect(fromDoor.map((w) => [w.id, w.wallId])).toEqual([["d1:collision:art", "s#a"]]);
+    expect(fromDoor.map((w) => [w.id, w.wallId])).toEqual([["d1:collision:art", "s"]]);
   });
 
   it("keeps a door clear of a blocked zone on the other face, but not a blocked zone", () => {
     const p = project(sharedFloor(), [blockedZone("bz", "s#b", 1500)]);
-    const faceA = getSurface(p.floor, "s#a")!;
+    const faceA = getSurface(p.floor, "s")!;
     const size = { widthMm: 900, heightMm: 2100 };
     expect(isOpeningSlotFree(p, faceA, size, 1050, 1500, null)).toBe(false);
-    expect(sameSurfaceObjects(p.floor, p.wallObjects, "s#a", "door").map((o) => o.id)).toEqual([
+    expect(sameSurfaceObjects(p.floor, p.wallObjects, "s", "door").map((o) => o.id)).toEqual([
       "bz"
     ]);
-    expect(sameSurfaceObjects(p.floor, p.wallObjects, "s#a", "blocked-zone")).toEqual([]);
+    expect(sameSurfaceObjects(p.floor, p.wallObjects, "s", "blocked-zone")).toEqual([]);
   });
 
   it("reports a door over a far-face blocked zone once, from either side", () => {
-    const p = project(sharedFloor(), [door("d1", "s#a", 1500), blockedZone("bz", "s#b", 1500)]);
+    const p = project(sharedFloor(), [door("d1", "s", 1500), blockedZone("bz", "s#b", 1500)]);
     expect(validateWallObjectPlacements(p, ["d1"]).map((w) => [w.id, w.overridable])).toEqual([
       ["d1:collision:bz", false]
     ]);
@@ -158,7 +158,7 @@ describe("through openings in placement checks", () => {
   });
 
   it("reports two doors on opposite faces once from each side", () => {
-    const p = project(sharedFloor(), [door("d1", "s#a", 1000), door("d2", "s#b", 2000)]);
+    const p = project(sharedFloor(), [door("d1", "s", 1000), door("d2", "s#b", 2000)]);
     expect(validateWallObjectPlacements(p, ["d1"]).map((w) => w.id)).toEqual([
       "d1:collision:d2"
     ]);
@@ -168,7 +168,7 @@ describe("through openings in placement checks", () => {
 describe("through openings in derived scenes", () => {
   it("draws the door on the other face's elevation, flagged as through", () => {
     const floor = sharedFloor();
-    const objects = [door("d1", "s#a", 1000)];
+    const objects = [door("d1", "s", 1000)];
     const scene = buildElevationScene(objects, {
       wallId: "s#b",
       wallLengthMm: 3000,
@@ -182,14 +182,14 @@ describe("through openings in derived scenes", () => {
   });
 
   it("cuts the door through both faces' 3D panels, open into the other room", () => {
-    const p = project(sharedFloor(), [door("d1", "s#a", 1000)]);
+    const p = project(sharedFloor(), [door("d1", "s", 1000)]);
     const panels = deriveScene3d(p).rooms.flatMap((room) => room.walls);
     const holes = (wallId: string) =>
       panels
         .find((panel) => panel.wallId === wallId)!
         .holes.map((h) => [h.xMinMm, h.xMaxMm, h.treatment, h.connectedRoomId, h.leaf]);
     // The stored face draws the one hinged leaf; the through face only opens.
-    expect(holes("s#a")).toEqual([[550, 1450, "open", "B", { hingeAtMinX: true }]]);
+    expect(holes("s")).toEqual([[550, 1450, "open", "B", { hingeAtMinX: true }]]);
     expect(holes("s#b")).toEqual([[1550, 2450, "open", "A", undefined]]);
   });
 
@@ -197,7 +197,7 @@ describe("through openings in derived scenes", () => {
     const p = project(sharedFloor(), [window_("w", "s#b", 600)]);
     const panels = deriveScene3d(p).rooms.flatMap((room) => room.walls);
     const hole = (wallId: string) => panels.find((panel) => panel.wallId === wallId)!.holes[0];
-    expect([hole("s#a").treatment, hole("s#a").connectedRoomId]).toEqual(["open", "B"]);
+    expect([hole("s").treatment, hole("s").connectedRoomId]).toEqual(["open", "B"]);
     expect([hole("s#b").treatment, hole("s#b").connectedRoomId]).toEqual(["open", "A"]);
   });
 });

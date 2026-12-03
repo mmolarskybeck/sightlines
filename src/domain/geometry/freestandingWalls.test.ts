@@ -11,7 +11,6 @@ import {
   getFreestandingLengthMm,
   moveFreestandingEndpoint,
   moveFreestandingWall,
-  parseFaceWallId,
   roomIdContainingPoint,
   rotateFreestandingWall,
   setFreestandingClearanceEdit,
@@ -72,22 +71,14 @@ function roomWithPartition(partition?: Partial<FreestandingWall>): {
   return { project, room };
 }
 
-describe("faceWallId / parseFaceWallId", () => {
-  it("round-trips", () => {
-    expect(faceWallId("room-1-partition-1", "a")).toBe("room-1-partition-1#a");
-    expect(parseFaceWallId("room-1-partition-1#a")).toEqual({
-      freestandingWallId: "room-1-partition-1",
-      face: "a"
-    });
-    expect(parseFaceWallId("room-1-partition-1#b")?.face).toBe("b");
-  });
-
-  it("returns null for a perimeter wall id (no '#')", () => {
-    expect(parseFaceWallId("room-1-wall-north")).toBeNull();
+describe("faceWallId", () => {
+  it("spells side a bare and side b as #b, like surfaceId", () => {
+    expect(faceWallId("room-1-partition-1", "a")).toBe("room-1-partition-1");
+    expect(faceWallId("room-1-partition-1", "b")).toBe("room-1-partition-1#b");
   });
 
   it("faceWallIdsOf returns both faces in a/b order", () => {
-    expect(faceWallIdsOf("x")).toEqual(["x#a", "x#b"]);
+    expect(faceWallIdsOf("x")).toEqual(["x", "x#b"]);
   });
 });
 
@@ -98,7 +89,7 @@ describe("getFreestandingFaces", () => {
 
     // Horizontal partition start→end; left normal is +y. Face A offset +y50.
     expect(faceA.face).toBe("a");
-    expect(faceA.id).toBe("room-1-partition-1#a");
+    expect(faceA.id).toBe("room-1-partition-1");
     expect(faceA.start.xMm).toBeCloseTo(1000);
     expect(faceA.start.yMm).toBeCloseTo(1550);
     expect(faceA.end.xMm).toBeCloseTo(3000);
@@ -126,7 +117,7 @@ describe("getFreestandingFaces", () => {
   it("face B's panel-local x mirrors face A's (measured from the physical end)", () => {
     const { project } = roomWithPartition({});
     const floorWalls = getFloorWalls(selectLegacyFloor(project));
-    const faceA = floorWalls.find((w) => w.id === "room-1-partition-1#a")!;
+    const faceA = floorWalls.find((w) => w.id === "room-1-partition-1")!;
     const faceB = floorWalls.find((w) => w.id === "room-1-partition-1#b")!;
 
     // A physical point 500 mm along the centerline from the start.
@@ -137,7 +128,7 @@ describe("getFreestandingFaces", () => {
     expect(nearestFace).not.toBeNull();
 
     const projectOntoA = getFloorWalls(selectLegacyFloor(project))
-      .filter((w) => w.id === "room-1-partition-1#a")
+      .filter((w) => w.id === "room-1-partition-1")
       .map((w) => findNearestWall(pointFloorMm, [w], 1000)!.xAlongMm)[0];
     const projectOntoB = getFloorWalls(selectLegacyFloor(project))
       .filter((w) => w.id === "room-1-partition-1#b")
@@ -269,7 +260,7 @@ describe("operations", () => {
     expect(partition.startXMm).toBe(1100);
     expect(partition.startYMm).toBe(1700);
     expect(partition.endXMm).toBe(3100);
-    expect(result.changedWallIds).toEqual(["room-1-partition-1#a", "room-1-partition-1#b"]);
+    expect(result.changedWallIds).toEqual(["room-1-partition-1", "room-1-partition-1#b"]);
   });
 
   it("moveFreestandingEndpoint moves one endpoint (floor→room-local)", () => {
@@ -332,7 +323,7 @@ describe("operations", () => {
     expect(copy.endYMm).toBeCloseTo(800);
     expect(copy.thicknessMm).toBe(240);
     expect(copy.heightMm).toBe(2600);
-    expect(result.changedWallIds).toEqual([`${result.wallId}#a`, `${result.wallId}#b`]);
+    expect(result.changedWallIds).toEqual([`${result.wallId}`, `${result.wallId}#b`]);
   });
 
   it("resolves a duplicated partition's owning room from the drop point", () => {
@@ -455,7 +446,7 @@ describe("centerFreestandingWallBetweenWalls", () => {
     expect(moved.startYMm).toBeCloseTo(1500, 6); // room center of a 3000-deep room
     expect(moved.endYMm).toBeCloseTo(1500, 6);
     expect(moved.startXMm).toBeCloseTo(1000, 6); // x untouched by a normal center
-    expect(result.changedWallIds).toEqual(["room-1-partition-1#a", "room-1-partition-1#b"]);
+    expect(result.changedWallIds).toEqual(["room-1-partition-1", "room-1-partition-1#b"]);
   });
 
   it("centers along the span (equal gap to the end walls)", () => {

@@ -23,6 +23,7 @@ import {
   roomIdAt
 } from "./floorViews";
 import { claimRoomFaces, deriveFaces } from "./faces";
+import { surfaceId } from "./surfaceId";
 import { floorPlanFromLegacyRooms, selectLegacyFloor } from "./legacyFloor";
 import type { FloorPlan, PlanWall } from "./types";
 
@@ -96,7 +97,7 @@ describe.each(wallModelCorpus)("floorViews ≡ legacy helpers: $name", ({ projec
       expect(getSurfaceRoom(floor, s.id)?.id).toBe(s.roomId);
       const wall = floor.walls.find((w) => w.id === s.wallId);
       expect(wall).toBeDefined();
-      if (s.kind === "partition") expect(s.id).toBe(`${s.wallId}#${s.side}`);
+      if (s.kind === "partition") expect(s.id).toBe(surfaceId(s.wallId, s.side));
       else {
         expect(s.side).toBe(wall?.bodySide === "a" ? "b" : "a");
         expect(s.thicknessMm).toBe(wall?.thicknessMm);
@@ -193,7 +194,7 @@ describe("floorViews native derivation", () => {
 
   it("gives each room its own face of a shared wall, with distinct ids", () => {
     const floor = twoRooms({ sideNames: { a: "East", b: "West" } });
-    expect(getRoom(floor, "A")?.boundary.map((s) => s.id)).toEqual(["w1", "s#a", "w2", "w3"]);
+    expect(getRoom(floor, "A")?.boundary.map((s) => s.id)).toEqual(["w1", "s", "w2", "w3"]);
     expect(getRoom(floor, "B")?.boundary.map((s) => s.id)).toEqual(["s#b", "e1", "e2", "e3"]);
     expect(getRoom(floor, "B")?.polygon).toEqual([
       { xMm: 4000, yMm: 3000 },
@@ -201,7 +202,7 @@ describe("floorViews native derivation", () => {
       { xMm: 8000, yMm: 0 },
       { xMm: 8000, yMm: 3000 }
     ]);
-    const a = getSurface(floor, "s#a");
+    const a = getSurface(floor, "s");
     const b = getSurface(floor, "s#b");
     expect([a?.roomId, a?.name, a?.side, a?.startVertexId]).toEqual(["A", "East", "a", "p1"]);
     // Side b runs end -> start, so its viewer (in B) is on its left.
@@ -213,7 +214,7 @@ describe("floorViews native derivation", () => {
 
   it("puts a thick shared wall's side-b face on the far side of its body", () => {
     const floor = twoRooms({ thicknessMm: 200, bodySide: "b" });
-    const a = getSurface(floor, "s#a");
+    const a = getSurface(floor, "s");
     const b = getSurface(floor, "s#b");
     expect([a?.start.xMm, a?.end.xMm, a?.lengthMm]).toEqual([4000, 4000, 3000]);
     expect([b?.start.xMm, b?.end.xMm, b?.lengthMm]).toEqual([4200, 4200, 3000]);
@@ -228,10 +229,10 @@ describe("floorViews native derivation", () => {
       rooms: base.rooms
     };
     const room = getRoom(floor, "A");
-    expect(room?.boundary.map((s) => s.id)).toEqual(["w1", "s#a", "w2", "w3"]);
+    expect(room?.boundary.map((s) => s.id)).toEqual(["w1", "s", "w2", "w3"]);
     expect(room?.polygon).toHaveLength(4);
     expect(room?.partitions.map((p) => p.wallId)).toEqual(["x"]);
-    expect(room?.partitionFaces.map((f) => f.id)).toEqual(["x#a", "x#b"]);
+    expect(room?.partitionFaces.map((f) => f.id)).toEqual(["x", "x#b"]);
     expect(getPartitions(floor).map((p) => p.roomId)).toEqual(["A"]);
   });
 
@@ -244,7 +245,7 @@ describe("floorViews native derivation", () => {
     };
     expect(getRoom(floor, "A")?.partitions).toEqual([]);
     expect(getPartitions(floor)).toEqual([]);
-    expect(getSurface(floor, "x#a")).toBeNull();
+    expect(getSurface(floor, "x")).toBeNull();
   });
 
   it("keeps an antenna with its own room when a smaller overlapping room holds its midpoint", () => {
@@ -281,7 +282,7 @@ describe("floorViews native derivation", () => {
       walls: [...base.walls, w("x", "p0", "q", { thicknessMm: 100, bodySide: "a" })],
       rooms: base.rooms
     };
-    const a = getSurface(floor, "x#a");
+    const a = getSurface(floor, "x");
     const b = getSurface(floor, "x#b");
     // Body on side a: face a 100 mm off the line, face b on it (b runs q -> p0).
     expect(b?.start).toMatchObject({ xMm: 2000, yMm: 1500 });

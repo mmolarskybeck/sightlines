@@ -2,7 +2,8 @@
 // off a physical wall for every wall object. Used to prove that migrations and
 // twin merges leave every object where it was (plan §3).
 import type { Point } from "../geometry/polygon";
-import type { ReferenceMeasurement, WallObject } from "../project";
+import { mirrorDoorLeaf } from "../geometry/sharedWalls";
+import type { DoorLeaf, ReferenceMeasurement, WallObject } from "../project";
 import { deriveFaces, isPointInFace, type PlanFace } from "./faces";
 import { parseSurfaceId, surfaceId } from "./surfaceId";
 import { surfaceLabels } from "./surfaceLabels";
@@ -22,21 +23,52 @@ export type TapeMeasureEntry = {
   centerFloorMm: { xMm: number; yMm: number };
 };
 
-// A bare id on anything but a door or window means side a (the legacy spelling).
-function normalizeId(id: string, kind: string): string {
-  if (kind === "door" || kind === "window") return id;
-  return parseSurfaceId(id).side === null ? `${id}#a` : id;
-}
-
+// v10 surface-id normalisation (plan §5 step 1). Two legacy spellings move:
+// - `X#a` (a pre-v10 partition face) becomes the bare `X`; same frame.
+// - A bare id on a wall whose interior is side b (a legacy clockwise room,
+//   migrated with bodySide "a") moves to `X#b`, the face its room reads. Side b
+//   runs end -> start, so x becomes L - x and a door's leaf is mirrored.
+// Everything else is already spelled by the face rule and stays.
 export function normalizeSurfaceIds(doc: FloorDoc): FloorDoc {
+  const floor = doc.floor;
+  const lengthOf = new Map<string, number>();
+  const length = (wallId: string): number => {
+    let L = lengthOf.get(wallId);
+    if (L === undefined) {
+      L = wallFrame(floor, wallId).lengthMm;
+      lengthOf.set(wallId, L);
+    }
+    return L;
+  };
+  const target = (id: string): { id: string; mirror: boolean } => {
+    const parsed = parseSurfaceId(id);
+    if (parsed.side === "a") return { id: parsed.wallId, mirror: false };
+    if (parsed.side === "b") return { id, mirror: false };
+    const wall = floor.walls.find((w) => w.id === id);
+    if (wall?.bodySide === "a") return { id: surfaceId(id, "b"), mirror: true };
+    return { id, mirror: false };
+  };
   const wallObjects = doc.wallObjects.map((o) => {
-    const wallId = normalizeId(o.wallId, o.kind);
-    return wallId === o.wallId ? o : ({ ...o, wallId } as WallObject);
+    const next = target(o.wallId);
+    if (next.id === o.wallId) return o;
+    if (!next.mirror) return { ...o, wallId: next.id } as WallObject;
+    const moved = { ...o, wallId: next.id, xMm: length(o.wallId) - o.xMm } as WallObject;
+    const leaf = (o as { leaf?: DoorLeaf }).leaf;
+    if (leaf) (moved as { leaf?: DoorLeaf }).leaf = mirrorDoorLeaf(leaf);
+    return moved;
   });
   const referenceMeasurements = doc.referenceMeasurements.map((m): ReferenceMeasurement => {
     if (m.kind !== "elevation") return m;
-    const wallId = normalizeId(m.wallId, "elevation");
-    return wallId === m.wallId ? m : { ...m, wallId };
+    const next = target(m.wallId);
+    if (next.id === m.wallId) return m;
+    if (!next.mirror) return { ...m, wallId: next.id };
+    const L = length(m.wallId);
+    return {
+      ...m,
+      wallId: next.id,
+      start: { ...m.start, xMm: L - m.start.xMm },
+      end: { ...m.end, xMm: L - m.end.xMm }
+    };
   });
   return { ...doc, wallObjects, referenceMeasurements };
 }

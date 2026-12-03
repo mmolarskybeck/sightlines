@@ -22,6 +22,7 @@ import {
   parseProject
 } from "./projectSchema";
 import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
+import { wallModelCorpus } from "../../test/wallModelCorpus";
 
 function makeOpening(
   overrides: Partial<OpeningWallObject & { connectsToObjectId?: string }> = {}
@@ -1136,14 +1137,46 @@ describe("schema v9 floor", () => {
       ...placement,
       room: { ...placement.room, walls: clockwiseWalls }
     };
-    const doc = { ...createSampleProject(), schemaVersion: 8, floor: { rooms: [clockwise] } };
+    const [first] = clockwiseWalls;
+    const doc = {
+      ...createSampleProject(),
+      schemaVersion: 8,
+      floor: { rooms: [clockwise] },
+      wallObjects: [
+        {
+          id: "art-cw",
+          kind: "artwork",
+          artworkId: "art-cw",
+          wallId: first!.id,
+          xMm: 1000,
+          yMm: 1450,
+          widthMm: 600,
+          heightMm: 800
+        }
+      ],
+      referenceMeasurements: []
+    };
 
     const migrated = migrateProject(doc);
-    const walls = selectLegacyFloor(migrated).rooms[0]!.room.walls;
-
-    const pick = (list: typeof walls) =>
+    const pick = (list: { id: string; name: string; startVertexId: string; endVertexId: string }[]) =>
       list.map((wall) => [wall.id, wall.name, wall.startVertexId, wall.endVertexId]);
-    expect(pick(walls)).toEqual(pick(clockwiseWalls));
+    // The stored walls keep the clockwise ids, order, names and vertices.
+    expect(pick(migrated.floor.walls)).toEqual(pick(clockwiseWalls));
+    // The room reads every wall's side b (its interior), running end -> start.
+    const viewWalls = selectLegacyFloor(migrated).rooms[0]!.room.walls;
+    expect(viewWalls.map((wall) => wall.id).sort()).toEqual(
+      clockwiseWalls.map((wall) => `${wall.id}#b`).sort()
+    );
+    // v10 moves the artwork to that face at L - x, the same floor point.
+    const L = Math.hypot(
+      ...(() => {
+        const v = (id: string) => migrated.floor.vertices.find((vertex) => vertex.id === id)!;
+        const a = v(first!.startVertexId);
+        const b = v(first!.endVertexId);
+        return [b.xMm - a.xMm, b.yMm - a.yMm];
+      })()
+    );
+    expect(migrated.wallObjects[0]).toMatchObject({ wallId: `${first!.id}#b`, xMm: L - 1000 });
   });
 
   it("rejects a v9 document whose room anchor is far outside its walls", () => {
@@ -1201,5 +1234,69 @@ describe("migrateProjectJson", () => {
     const json = JSON.stringify(project, null, 2);
 
     expect(migrateProjectJson(json)).toEqual(project);
+  });
+});
+
+describe("v9 -> v10 twin merge", () => {
+  const twinsFull = () => {
+    const entry = wallModelCorpus.find((e) => e.name === "twins-full");
+    if (!entry) throw new Error("no twins-full corpus entry");
+    return { ...structuredClone(entry.project), schemaVersion: 9 };
+  };
+  const links = (project: { wallObjects: unknown[] }) =>
+    project.wallObjects.filter((o) => "connectsToObjectId" in (o as object));
+
+  it("merges a full-span twin pair into one shared wall and reports it", () => {
+    const doc = twinsFull();
+    const { project, wallMerge } = migrateProjectWithReport(doc);
+    expect(project.schemaVersion).toBe(10);
+    expect(wallMerge?.merged).toHaveLength(1);
+    expect(project.floor.walls).toHaveLength(doc.floor.walls.length - 1);
+    const { w1 } = wallMerge!.merged[0]!;
+    // Room B's half of the door pair is gone; room A's shows through.
+    expect(project.wallObjects.map((o) => o.id)).not.toContain("tf-door-b");
+    expect(links(project)).toEqual([]);
+    expect(project.wallObjects.find((o) => o.id === "twins-full-art-b")?.wallId).toBe(`${w1}#b`);
+    expect(project.referenceMeasurements?.find((m) => m.id === "tf-m-elev")).toMatchObject({
+      wallId: `${w1}#b`
+    });
+  });
+
+  it("opens without merging when mergeTwins is false, links dropped", () => {
+    const doc = twinsFull();
+    const { project, wallMerge } = migrateProjectWithReport(doc, { mergeTwins: false });
+    expect(wallMerge).toEqual({ merged: [], leftovers: [] });
+    expect(project.floor.walls).toHaveLength(doc.floor.walls.length);
+    expect(project.wallObjects.map((o) => o.id)).toContain("tf-door-b");
+    expect(links(project)).toEqual([]);
+  });
+
+  it("respells a v9 partition face A-p1#a as the bare A-p1", () => {
+    const entry = wallModelCorpus.find((e) => e.name === "partitions")!;
+    const doc = {
+      ...structuredClone(entry.project),
+      schemaVersion: 9,
+      wallObjects: entry.project.wallObjects.map((o) =>
+        o.wallId === "A-p1" ? { ...o, wallId: "A-p1#a" } : o
+      )
+    };
+    const ids = (project: { wallObjects: { id: string; wallId: string }[] }) =>
+      project.wallObjects.map((o) => [o.id, o.wallId]);
+    expect(ids(migrateProject(doc))).toEqual(ids(entry.project));
+  });
+
+  it("rejects a malformed v9 document with the usual message", () => {
+    expect(() => migrateProject({ ...twinsFull(), wallObjects: [null] })).toThrow(
+      /doesn't match the Sightlines format \(wallObjects\.0/
+    );
+    const { floor } = twinsFull();
+    expect(() => migrateProject({ ...twinsFull(), floor: { ...floor, walls: undefined } })).toThrow(
+      /doesn't match the Sightlines format \(floor\.walls/
+    );
+  });
+
+  it("reports no merge for a document already at v10", () => {
+    const { wallMerge } = migrateProjectWithReport({ ...twinsFull(), schemaVersion: 10 });
+    expect(wallMerge).toBeNull();
   });
 });

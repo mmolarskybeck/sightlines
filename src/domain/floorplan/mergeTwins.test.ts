@@ -58,6 +58,44 @@ describe("mergeTwins", () => {
     expectSurvivorsUnchanged(before, result.doc, 0.01);
   });
 
+  it("collapses a legacy door pair that was never linked, by overlap", () => {
+    const linked = docOf("twins-full");
+    const before: FloorDoc = {
+      ...linked,
+      wallObjects: linked.wallObjects.map((o) => {
+        const { connectsToObjectId: _link, ...rest } = o as typeof o & { connectsToObjectId?: string };
+        return rest as typeof o;
+      })
+    };
+    const result = mergeTwins(before);
+    expect(result.merged).toHaveLength(1);
+    const ids = result.doc.wallObjects.map((o) => o.id);
+    expect(ids).toContain("tf-door-a");
+    expect(ids).not.toContain("tf-door-b");
+    expectSurvivorsUnchanged(before, result.doc, 0.01);
+  });
+
+  it.each([
+    ["one-sided (only room 1's door points across)", { "tf-door-a": "tf-door-b" }],
+    ["one-sided (only room 2's door points across)", { "tf-door-b": "tf-door-a" }],
+    ["dangling (room 1's door points at a deleted opening)", { "tf-door-a": "ghost" }]
+  ])("collapses a door pair whose links are %s", (_label, links) => {
+    const linked = docOf("twins-full");
+    const before: FloorDoc = {
+      ...linked,
+      wallObjects: linked.wallObjects.map((o) => {
+        const { connectsToObjectId: _link, ...rest } = o as typeof o & { connectsToObjectId?: string };
+        const link = (links as Record<string, string>)[o.id];
+        return (link ? { ...rest, connectsToObjectId: link } : rest) as typeof o;
+      })
+    };
+    const result = mergeTwins(before);
+    expect(result.merged).toHaveLength(1);
+    const doors = result.doc.wallObjects.filter((o) => o.kind === "door").map((o) => o.id);
+    expect(doors).toEqual(["tf-door-a"]);
+    expectSurvivorsUnchanged(before, result.doc, 0.01);
+  });
+
   const reasons: [string, string][] = [
     ["twins-partial", "partial"],
     ["twins-unequal-height", "unequal-height"],

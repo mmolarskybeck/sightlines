@@ -178,15 +178,19 @@ describe("legacy view and writer over a shared wall", () => {
   });
 
   it("keeps the shared wall when one of its rooms is deleted", () => {
-    // Until v10 makes every room face `W#a` / `W#b`, the survivor's legacy view
-    // reads s bare, start -> end, which is not a loop with e1..e3: assert on the
-    // stored floor only.
     const floor = twoRooms();
     const rooms = selectLegacyFloor({ floor }).rooms.filter((p) => p.roomId !== "A");
     const next = writeLegacyRooms(floor, rooms);
     expect(next.walls.map((w) => w.id)).toEqual(["s", "e1", "e2", "e3"]);
     expect(next.vertices.map((v) => v.id)).toEqual(["p1", "p2", "p3", "p4"]);
     expect(next.rooms.map((r) => r.id)).toEqual(["B"]);
+    // The survivor still reads side b, so its face keeps id and frame: a loop.
+    const [survivor] = selectLegacyFloor({ floor: next }).rooms;
+    const walls = survivor!.room.walls;
+    expect(walls.map((w) => w.id)).toContain("s#b");
+    walls.forEach((w, i) => {
+      expect(w.endVertexId).toBe(walls[(i + 1) % walls.length]!.startVertexId);
+    });
   });
 
   it("refuses to drop one face of a shared wall from a room that stays", () => {
@@ -203,7 +207,7 @@ describe("legacy view and writer over a shared wall", () => {
       ...r,
       vertices: [...r.vertices, { id: "n1", xMm: 4000, yMm: 1500 }],
       walls: r.walls.flatMap((w) =>
-        w.id === "s#a"
+        w.id === "s"
           ? [
               { ...w, endVertexId: "n1" },
               { ...w, id: "A-split", startVertexId: "n1", endVertexId: "p4" }
@@ -221,7 +225,7 @@ describe("legacy view and writer over a shared wall", () => {
       vertices: r.vertices.filter((v) => v.id !== "p4"),
       walls: r.walls
         .filter((w) => w.id !== "w2")
-        .map((w) => (w.id === "s#a" ? { ...w, endVertexId: "p5" } : w))
+        .map((w) => (w.id === "s" ? { ...w, endVertexId: "p5" } : w))
     }));
     expect(() => writeLegacyRooms(floor, rooms)).toThrow(/split or merged/);
   });
@@ -255,7 +259,7 @@ describe("legacy view and writer over a shared wall", () => {
           room: {
             ...p.room,
             vertices: p.room.vertices.map((v) => (v.id === "p1" ? { ...v, yMm: -500 } : v)),
-            walls: p.room.walls.map((w) => (w.id === "s#a" ? { ...w, heightMm: 2500 } : w))
+            walls: p.room.walls.map((w) => (w.id === "s" ? { ...w, heightMm: 2500 } : w))
           }
         };
       }

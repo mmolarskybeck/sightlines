@@ -3,6 +3,7 @@
 // placeable faces are DERIVED here, never stored, so they can never drift from
 // the centerline. Everything downstream (plan capture, validation, elevation,
 // 3D) consumes faces through the four injection choke points (spec §5.3).
+import { surfaceId } from "../floorplan/surfaceId";
 import type {
   Floor,
   FreestandingWall,
@@ -26,27 +27,18 @@ export const DEFAULT_FREESTANDING_THICKNESS_MM = 304.8;
 const MIN_ENDPOINT_SPACING_MM = 10;
 
 // A derived, Wall-like face. `face` is the side; wall objects hang on the face
-// id (`${freestandingWallId}#a|#b`), never on the bare partition id.
+// id (`surfaceId(partitionId, side)`: the bare id for side a, `#b` for side b).
 export type FreestandingFace = WallWithGeometry & {
   face: "a" | "b";
   freestandingWallId: string;
   thicknessMm: number;
 };
 
-// Centralized face-id parsing — never string-split at call sites (spec §5.3).
+// Face ids follow surfaceId(); parse with parseSurfaceId, and ask the floor
+// (isPartitionSurface), never the spelling, whether an id is a partition face.
 // The schema bans `#` in real wall/vertex/partition ids so these never collide.
 export function faceWallId(freestandingWallId: string, face: "a" | "b"): string {
-  return `${freestandingWallId}#${face}`;
-}
-
-export function parseFaceWallId(
-  id: string
-): { freestandingWallId: string; face: "a" | "b" } | null {
-  const hashIndex = id.lastIndexOf("#");
-  if (hashIndex === -1) return null;
-  const face = id.slice(hashIndex + 1);
-  if (face !== "a" && face !== "b") return null;
-  return { freestandingWallId: id.slice(0, hashIndex), face };
+  return surfaceId(freestandingWallId, face);
 }
 
 // The two face ids of a partition, in a/b order — used by delete cascades and

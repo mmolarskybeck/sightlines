@@ -356,7 +356,7 @@ export function ThreeDView({
   const dropRaycastRef = useRef<DropRaycastApi | null>(null);
 
   // The authored placeable surfaces (perimeter walls ∪ partition faces, open
-  // walls excluded) in floor space. Face ids are `${partitionId}#a|#b`, exactly
+  // walls excluded) in floor space. Face ids are `surfaceId(partitionId, side)`, exactly
   // the wallIds the scene's panels carry, so partitions need no special case.
   // Shared by the checklist drop and the object drag — both resolve a pointer
   // onto exactly the same set of surfaces.

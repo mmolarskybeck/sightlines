@@ -63,14 +63,14 @@ describe("snapDrawPointToRooms", () => {
   });
 
   it("never snaps to partition faces (perimeter walls only)", () => {
-    const faceA = wall("room-a-partition-1#a", { xMm: 0, yMm: 0 }, { xMm: 2000, yMm: 0 }, "partition");
+    const faceA = wall("room-a-partition-1", { xMm: 0, yMm: 0 }, { xMm: 2000, yMm: 0 }, "partition");
     const result = snapDrawPointToRooms({ xMm: 1000, yMm: 10 }, [faceA], 100);
     expect(result).toBeNull();
   });
 
-  it("snaps to a room face spelled W#a (every room face from v10)", () => {
-    const face = wall("w1#a", { xMm: 0, yMm: 0 }, { xMm: 2000, yMm: 0 });
-    expect(snapDrawPointToRooms({ xMm: 1000, yMm: 10 }, [face], 100)?.wallId).toBe("w1#a");
+  it("snaps to a room face on side b, spelled W#b", () => {
+    const face = wall("w1#b", { xMm: 0, yMm: 0 }, { xMm: 2000, yMm: 0 });
+    expect(snapDrawPointToRooms({ xMm: 1000, yMm: 10 }, [face], 100)?.wallId).toBe("w1#b");
   });
 
   it("still snaps to a perimeter wall even when a partition face is closer", () => {

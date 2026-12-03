@@ -660,7 +660,7 @@ describe("app store", () => {
             id: "art-a",
             kind: "artwork",
             artworkId: "art-a",
-            wallId: `${partitionId}#a`,
+            wallId: `${partitionId}`,
             xMm: 500,
             yMm: 1450,
             widthMm: 600,
@@ -706,7 +706,7 @@ describe("app store", () => {
             id: "art-a",
             kind: "artwork",
             artworkId: "art-a",
-            wallId: `${partitionId}#a`,
+            wallId: `${partitionId}`,
             xMm: 500,
             yMm: 1450,
             widthMm: 600,
@@ -726,7 +726,7 @@ describe("app store", () => {
       .getState()
       .addFreestandingWall({ xMm: 3000, yMm: 2700 }, { xMm: 5000, yMm: 2700 });
     const partitionId = selectLegacyFloor(store.getState().project!).rooms[0].room.freestandingWalls[0].id;
-    const faceId = `${partitionId}#a`;
+    const faceId = `${partitionId}`;
 
     await store.getState().addOpening(faceId, "door");
     expect(store.getState().project!.wallObjects).toHaveLength(0);
@@ -4845,7 +4845,7 @@ describe("app store", () => {
       });
 
       describe("through openings on a shared wall", () => {
-        // Door d1 is stored on face s#a at 1000 (550..1450 of 3000). Face s#b
+        // Door d1 is stored on face s (side a) at 1000 (550..1450 of 3000). Face s#b
         // runs the other way, so it shows the door through at 1550..2450. The
         // works hang on s#b and must treat that copy as their right boundary.
         function worksBesideAThroughDoor() {
@@ -4882,7 +4882,7 @@ describe("app store", () => {
               ...store.getState().project!,
               floor: sharedFloor(),
               wallObjects: [
-                wallObject("d1", "door", "s#a", 1000, 900),
+                wallObject("d1", "door", "s", 1000, 900),
                 wallObject("a", "artwork", "s#b", 400, 300),
                 wallObject("b", "artwork", "s#b", 1000, 300)
               ]

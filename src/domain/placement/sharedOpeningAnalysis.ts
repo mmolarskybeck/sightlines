@@ -1,4 +1,4 @@
-import { parseFaceWallId } from "../geometry/freestandingWalls";
+import { isPartitionSurface } from "../floorplan/floorViews";
 import { isConnectableOpening } from "../geometry/openingGuards";
 import { getOpenWallIds } from "../geometry/wallCascade";
 import {
@@ -299,7 +299,7 @@ function runSharedOpeningAnalysis(
   const unpaired = openings
     .filter(
       (opening) =>
-        opening.connectsToObjectId === undefined && parseFaceWallId(opening.wallId) === null
+        opening.connectsToObjectId === undefined && !isPartitionSurface(project.floor, opening.wallId)
     )
     .sort(byIdAscending);
   const unpairedById = new Map(unpaired.map((opening) => [opening.id, opening]));
@@ -575,7 +575,7 @@ function runSharedOpeningAnalysis(
   for (const opening of openings) {
     if (opening.connectsToObjectId === undefined) continue;
     const partner = objectsById.get(opening.connectsToObjectId);
-    if (!isStructurallyValidPair(opening, partner) || !isConnectableOpening(partner)) continue;
+    if (!isStructurallyValidPair(opening, partner, project.floor) || !isConnectableOpening(partner)) continue;
     // Keyed on the lexicographically smaller half, so each pair is reported
     // once whichever way round the array happens to be ordered.
     const [first, second] =
@@ -943,7 +943,7 @@ export function applySharedOpeningActions(
 
     const authoritative = connectableAt(action.authoritativeOpeningId);
     const partner = connectableAt(action.partnerOpeningId);
-    if (!authoritative || !partner || !isStructurallyValidPair(authoritative, partner)) continue;
+    if (!authoritative || !partner || !isStructurallyValidPair(authoritative, partner, project.floor)) continue;
     replace(partner.id, { ...partner, xMm: action.partnerXMm });
     realignedIds.push(partner.id);
   }

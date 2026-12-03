@@ -1,4 +1,4 @@
-import { parseFaceWallId } from "../../domain/geometry/freestandingWalls";
+import { isPartitionSurface } from "../../domain/floorplan/floorViews";
 import { areSharedBoundaryWalls, mirrorOpeningXMm } from "../../domain/geometry/sharedWalls";
 import { isConnectableOpening } from "../../domain/geometry/openingGuards";
 import { newId } from "../../domain/id";
@@ -161,8 +161,8 @@ export function createSharedOpeningSlice(
       if (
         targetWallId === undefined ||
         targetWallId === opening.wallId ||
-        parseFaceWallId(opening.wallId) !== null ||
-        parseFaceWallId(targetWallId) !== null
+        isPartitionSurface(project.floor, opening.wallId) ||
+        isPartitionSurface(project.floor, targetWallId)
       ) {
         set({ error: "Connected openings must be on different perimeter walls." });
         return;
@@ -262,7 +262,7 @@ export function createSharedOpeningSlice(
       const partner = project.wallObjects.find(
         (object) => object.id === opening.connectsToObjectId
       );
-      if (!isConnectableOpening(partner) || !isStructurallyValidPair(opening, partner)) return;
+      if (!isConnectableOpening(partner) || !isStructurallyValidPair(opening, partner, project.floor)) return;
       // Only a live shared boundary has an answer to "where should the other
       // half be". A legacy pair on unrelated walls has no mirror to compute.
       if (!areSharedBoundaryWalls(project, opening.wallId, partner.wallId)) return;

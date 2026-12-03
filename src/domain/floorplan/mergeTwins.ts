@@ -4,9 +4,9 @@
 import { cross, dot } from "../geometry/vector";
 import type { Point } from "../geometry/polygon";
 import { mirrorDoorLeaf } from "../geometry/sharedWalls";
-import type { ReferenceMeasurement, WallObject } from "../project";
+import type { DoorLeaf, ReferenceMeasurement, WallObject } from "../project";
 import { componentIdByWallId } from "./faces";
-import { parseSurfaceId } from "./surfaceId";
+import { surfaceId } from "./surfaceId";
 import { floorTapeMeasure, makeRoomResolver, type TapeMeasureEntry } from "./tapeMeasure";
 import { NODE_EPSILON_MM, type FloorDoc, type PlanWall } from "./types";
 import { shiftFaceX, wallFrame, type WallFrame } from "./wallFrame";
@@ -70,7 +70,7 @@ export function joinTwinWalls(
   const mine = wallById(w1Id);
   mine.thicknessMm = gapMm;
   mine.bodySide = "b";
-  mine.sideNames = { a: w1.name, b: w2.name };
+  mine.sideNames = { a: w1.sideNames?.a ?? w1.name, b: w2.sideNames?.a ?? w2.name };
 
   const shiftMeasurements = (faceId: string, shift: (x: number) => number) => {
     measurements = measurements.map((m) =>
@@ -103,69 +103,96 @@ export function joinTwinWalls(
     );
     const fn = wallFrame(floor, other.id);
     const target = wallById(other.id);
-    if (other.startVertexId === P) {
-      target.startVertexId = near.id;
-      const shift = (x: number) => shiftFaceX(x, pPoint, near.point, fn.u);
-      objects = objects.map((o) => {
-        const { wallId, side } = parseSurfaceId(o.wallId);
-        if (wallId !== other.id) return o;
-        if (side === "a" || (side === null && isOpening(o))) return { ...o, xMm: shift(o.xMm) };
-        return o;
-      });
-      shiftMeasurements(`${other.id}#a`, shift);
-    } else {
-      target.endVertexId = near.id;
-      const shift = (x: number) => shiftFaceX(x, pPoint, near.point, neg(fn.u));
-      objects = objects.map((o) =>
-        o.wallId === `${other.id}#b` ? { ...o, xMm: shift(o.xMm) } : o
-      );
-      shiftMeasurements(`${other.id}#b`, shift);
-    }
+    // Moving a start re-origins side a (x runs from start); moving an end
+    // re-origins side b (x runs from end). The other face keeps its origin.
+    const movedSide = other.startVertexId === P ? "a" : "b";
+    if (movedSide === "a") target.startVertexId = near.id;
+    else target.endVertexId = near.id;
+    const face = surfaceId(other.id, movedSide);
+    const direction = movedSide === "a" ? fn.u : neg(fn.u);
+    const shift = (x: number) => shiftFaceX(x, pPoint, near.point, direction);
+    objects = objects.map((o) => (o.wallId === face ? { ...o, xMm: shift(o.xMm) } : o));
+    shiftMeasurements(face, shift);
   }
 
-  // w2's side a becomes w1's side b; x origins differ by dot(S_w2 - E_w1, -u_w1).
+  const w1a = surfaceId(w1Id, "a");
+  const w1b = surfaceId(w1Id, "b");
+  const w2a = surfaceId(w2Id, "a");
+
+  // An opening pair is one hole in the merged wall: room 2's copy goes, room
+  // 1's stays and shows through. A pair is room 2's opening on w2 side a and
+  // room 1's on w1 side a. Linked pairs match first (a pointer either way is
+  // enough, since pre-v10 links may be one-sided or dangling: the pre-parse
+  // repair runs after the migrations). Then the rest pair by overlap, links
+  // ignored: two openings may never overlap on one wall, so same-kind copies
+  // that overlap once both are on w1's line can only be the same hole.
+  // A hinged leaf wins, mirrored because the two copies face opposite rooms.
+  const linkOf = (o: WallObject): string | undefined =>
+    (o as { connectsToObjectId?: string }).connectsToObjectId;
+  const onW1Line = (o: WallObject): [number, number] => {
+    const x = dot(
+      sub({ xMm: f2.start.xMm + f2.u.xMm * o.xMm, yMm: f2.start.yMm + f2.u.yMm * o.xMm }, f1.start),
+      f1.u
+    );
+    return [x - o.widthMm / 2, x + o.widthMm / 2];
+  };
+  const mine1 = objects.filter((c) => c.wallId === w1a && isOpening(c));
+  const theirs2 = objects.filter((o) => o.wallId === w2a && isOpening(o));
+  const twinOf = new Map<string, WallObject>();
+  const taken = new Set<string>();
+  const pair = (o: WallObject, c: WallObject) => {
+    twinOf.set(o.id, c);
+    taken.add(c.id);
+  };
+  for (const o of theirs2) {
+    const c = mine1.find(
+      (candidate) =>
+        !taken.has(candidate.id) && (linkOf(o) === candidate.id || linkOf(candidate) === o.id)
+    );
+    if (c) pair(o, c);
+  }
+  for (const o of theirs2) {
+    if (twinOf.has(o.id)) continue;
+    const [lo, hi] = onW1Line(o);
+    const c = mine1.find(
+      (candidate) =>
+        !taken.has(candidate.id) &&
+        candidate.kind === o.kind &&
+        candidate.xMm - candidate.widthMm / 2 < hi - EPS_MM &&
+        candidate.xMm + candidate.widthMm / 2 > lo + EPS_MM
+    );
+    if (c) pair(o, c);
+  }
+  const next: WallObject[] = [];
+  for (const o of objects) {
+    const twin = twinOf.get(o.id);
+    if (!twin) {
+      next.push(o);
+      continue;
+    }
+    deletedObjectIds.push(o.id);
+    delete (twin as { connectsToObjectId?: string }).connectsToObjectId;
+    const leaf = (o as { leaf?: DoorLeaf }).leaf;
+    if (leaf && !(twin as { leaf?: DoorLeaf }).leaf) {
+      (twin as { leaf?: DoorLeaf }).leaf = mirrorDoorLeaf(leaf);
+    }
+  }
+  objects = next;
+
+  // w2's side a becomes w1's side b. Both run the same way (w1 end -> start),
+  // so x only re-origins, by dot(S_w2 - E_w1, -u_w1); a leaf is unchanged.
   const toW1b = (x: number) => x + dot(sub(f2.start, f1.end), neg(f1.u));
-  objects = objects.map((o) => (o.wallId === `${w2Id}#a` ? { ...o, wallId: `${w1Id}#b`, xMm: toW1b(o.xMm) } : o));
+  objects = objects.map((o) => (o.wallId === w2a ? { ...o, wallId: w1b, xMm: toW1b(o.xMm) } : o));
   measurements = measurements.map((m) =>
-    m.kind === "elevation" && m.wallId === `${w2Id}#a`
+    m.kind === "elevation" && m.wallId === w2a
       ? {
           ...m,
-          wallId: `${w1Id}#b`,
+          wallId: w1b,
           start: { ...m.start, xMm: toW1b(m.start.xMm) },
           end: { ...m.end, xMm: toW1b(m.end.xMm) }
         }
       : m
   );
-
-  // Openings on bare w2 are the same hole as w1's twin, or move across mirrored.
-  const next: WallObject[] = [];
-  for (const o of objects) {
-    if (o.wallId !== w2Id || !isOpening(o)) {
-      next.push(o);
-      continue;
-    }
-    const x = dot(
-      sub({ xMm: f2.start.xMm + f2.u.xMm * o.xMm, yMm: f2.start.yMm + f2.u.yMm * o.xMm }, f1.start),
-      f1.u
-    );
-    const linkedId = (o as { connectsToObjectId?: string }).connectsToObjectId;
-    const twin = linkedId
-      ? objects.find((c) => c.id === linkedId && c.wallId === w1Id && isOpening(c))
-      : undefined;
-    const leaf = (o as { leaf?: { hingeAtStart: boolean; swingsToLeft: boolean } }).leaf;
-    if (twin) {
-      deletedObjectIds.push(o.id);
-      delete (twin as { connectsToObjectId?: string }).connectsToObjectId;
-      if (leaf && !(twin as { leaf?: unknown }).leaf) {
-        (twin as { leaf?: unknown }).leaf = mirrorDoorLeaf(leaf);
-      }
-      continue;
-    }
-    const moved = { ...o, wallId: w1Id, xMm: x } as WallObject;
-    if (leaf) (moved as { leaf?: unknown }).leaf = mirrorDoorLeaf(leaf);
-    next.push(moved);
-  }
-  objects = next;
 
   // Partner links die with a collapsed pair or a deleted partner.
   const collapsedTwinIds = new Set(deletedObjectIds);
@@ -295,7 +322,7 @@ export function twinMergeCheck(
     }
   }
 
-  const gapFaces = new Set([`${w1Id}#b`, `${w2Id}#b`]);
+  const gapFaces = new Set([surfaceId(w1Id, "b"), surfaceId(w2Id, "b")]);
   if (
     doc.wallObjects.some((o) => gapFaces.has(o.wallId)) ||
     doc.referenceMeasurements.some((m) => m.kind === "elevation" && gapFaces.has(m.wallId))

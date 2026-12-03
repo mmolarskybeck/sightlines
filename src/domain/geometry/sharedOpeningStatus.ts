@@ -48,7 +48,7 @@ function livePartnerId(project: Project, opening: ConnectableOpeningWallObject):
   const partnerId = opening.connectsToObjectId;
   if (partnerId === undefined) return null;
   const partner = project.wallObjects.find((object) => object.id === partnerId);
-  return isStructurallyValidPair(opening, partner) ? partnerId : null;
+  return isStructurallyValidPair(opening, partner, project.floor) ? partnerId : null;
 }
 
 // Whether a conflict is ABOUT this opening, and how directly — lower is

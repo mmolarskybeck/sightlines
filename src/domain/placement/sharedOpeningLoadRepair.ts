@@ -83,7 +83,7 @@ function reconcilePairedDoorLeaves(project: Project): Project {
     // array happens to be ordered.
     if (partner.connectsToObjectId !== opening.id) continue;
     if (opening.id.localeCompare(partner.id) > 0) continue;
-    if (!isStructurallyValidPair(opening, partner)) continue;
+    if (!isStructurallyValidPair(opening, partner, project.floor)) continue;
     // Legacy pairs across walls that never faced each other keep INDEPENDENT
     // leaves, the same carve-out the move/resize mirror makes (openingEdits.ts).
     // Their halves are not two faces of one physical door, so there is no shared

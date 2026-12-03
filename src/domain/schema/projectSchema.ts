@@ -1,17 +1,19 @@
 import { z } from "zod";
 import { CURRENT_SCHEMA_VERSION, type Project } from "../project";
-import { parseFaceWallId } from "../geometry/freestandingWalls";
 import { normalizeOpeningPairs } from "../placement/openingPairs";
 import { isMonitorArtwork, MONITOR_PEDESTAL_HEIGHT_MM } from "../geometry/monitorGlyphs";
 import { newId } from "../id";
 import { migrateFloorV8ToV9 } from "../floorplan/migrateV9";
-import { selectLegacyFloor, selectLegacyFloorStrict } from "../floorplan/legacyFloor";
-import type { FloorPlan } from "../floorplan/types";
+import { selectLegacyFloorStrict } from "../floorplan/legacyFloor";
+import type { FloorDoc, FloorPlan } from "../floorplan/types";
+import { mergeTwins, type MergeTwinsResult } from "../floorplan/mergeTwins";
+import { getSurfaces, isPartitionSurface } from "../floorplan/floorViews";
+import { normalizeSurfaceIds } from "../floorplan/tapeMeasure";
 
 const displayUnitSchema = z.enum(["in", "ft", "cm", "m"]);
 
-// `#` is reserved for derived partition-face ids (`${partitionId}#a|#b`,
-// spec §5.3), so it is banned in every real wall/vertex/partition id so a face
+// `#` is reserved for derived face ids (side b is `W#b`, and pre-v10
+// partition faces were `W#a`; surfaceId.ts), so it is banned in every real wall/vertex/partition id so a face
 // id can never collide with a stored one.
 const hashFreeIdSchema = z
   .string()
@@ -547,18 +549,12 @@ export const projectSchema = z
     const elevationWallIds = new Set<string>();
     // Runs on a floor that may have failed floorPlanSchema's own checks, whose
     // issues are already reported.
-    let legacyRooms: ReturnType<typeof selectLegacyFloor>["rooms"] = [];
     try {
-      legacyRooms = selectLegacyFloor(project as unknown as { floor: FloorPlan }).rooms;
-    } catch {
-      legacyRooms = [];
-    }
-    for (const placement of legacyRooms) {
-      for (const wall of placement.room.walls) elevationWallIds.add(wall.id);
-      for (const partition of placement.room.freestandingWalls) {
-        elevationWallIds.add(`${partition.id}#a`);
-        elevationWallIds.add(`${partition.id}#b`);
+      for (const surface of getSurfaces(project.floor as unknown as FloorPlan)) {
+        elevationWallIds.add(surface.id);
       }
+    } catch {
+      // Reported by floorPlanSchema.
     }
     for (const measurement of project.referenceMeasurements) {
       const path = ["referenceMeasurements", measurement.id];
@@ -625,7 +621,8 @@ export const projectSchema = z
         flag(`Paired openings must be the same kind (${object.id} vs ${partnerId}).`);
       }
       // Both on perimeter walls (never partition faces) of DIFFERENT walls.
-      if (parseFaceWallId(object.wallId) !== null || parseFaceWallId(partner.wallId) !== null) {
+      const floor = project.floor as unknown as FloorPlan;
+      if (isPartitionSurface(floor, object.wallId) || isPartitionSurface(floor, partner.wallId)) {
         flag(`Openings on partition faces cannot be paired (${object.id}).`);
       }
       if (object.wallId === partner.wallId) {
@@ -665,6 +662,7 @@ export function migrateProjectJsonWithReport(
 ): {
   project: Project;
   repairedCount: number;
+  wallMerge: WallMergeReport | null;
 } {
   if (typeof text !== "string") {
     throw new Error("no file content was provided.");
@@ -701,10 +699,27 @@ type Doc = Record<string, unknown>;
 // which is the honest outcome when the file never said the work was a monitor.
 export type ProjectMigrationContext = {
   artworks?: readonly unknown[];
+  // v9 -> v10 merges coincident twin walls (USER DECISION D5). False opens a
+  // pre-v10 document with every twin left apart ("Open without merging walls",
+  // plan §5 step 6).
+  mergeTwins?: boolean;
 };
 
+// What the v9 -> v10 twin merge did, for the open/import paths to report.
+export type WallMergeReport = {
+  merged: MergeTwinsResult["merged"];
+  leftovers: MergeTwinsResult["leftovers"];
+  // Set when the merge itself threw; the document then opens unmerged.
+  error?: string;
+};
+
+type MigrationReport = { wallMerge?: WallMergeReport };
+
 // Migrations are keyed by source version and each step advances schemaVersion.
-const MIGRATIONS: Record<number, (doc: Doc, context: ProjectMigrationContext) => Doc> = {
+const MIGRATIONS: Record<
+  number,
+  (doc: Doc, context: ProjectMigrationContext, report: MigrationReport) => Doc
+> = {
   // v1 had no floor objects.
   1: (doc) => ({ ...doc, floorObjects: [], schemaVersion: 2 }),
   // v3 adds partitions and replaces the never-written connectsToWallId field.
@@ -742,8 +757,76 @@ const MIGRATIONS: Record<number, (doc: Doc, context: ProjectMigrationContext) =>
   // room-local vertices and partitions become floor-space vertices and walls,
   // offsets are baked in, rooms become named anchors. Lossless — see
   // migrateV8ToV9.
-  8: (doc) => migrateV8ToV9(doc)
+  8: (doc) => migrateV8ToV9(doc),
+  // v10 spells every surface by the face rule (bare / `W#b`) and merges twin
+  // walls into one shared wall; opening pairs become one through opening, and
+  // every pair link is dropped. See migrateV9ToV10.
+  9: (doc, context, report) => migrateV9ToV10(doc, context, report)
 };
+
+// ─── v9 -> v10: face-rule surface ids, twin walls merged ─────────────────────
+//
+// Practical, not universally lossless (USER DECISION D11): mergeTwins merges
+// only pairs that pass every preservation check and reports the rest. If the
+// merge itself throws, the document opens unmerged rather than not at all.
+// The v9 parts this step rewrites are validated with the current schemas
+// first (their shapes did not change in v10), like migrateV8ToV9 does: a corrupt
+// v9 file then fails with the usual message instead of a TypeError here.
+function assertV9FloorDoc(doc: Doc): void {
+  const parts: [string, z.ZodTypeAny, unknown][] = [
+    ["floor", floorPlanSchema, doc.floor],
+    ["wallObjects", z.array(wallObjectSchema), doc.wallObjects ?? []],
+    ["referenceMeasurements", z.array(referenceMeasurementSchema), doc.referenceMeasurements ?? []]
+  ];
+  for (const [key, schema, value] of parts) {
+    const result = schema.safeParse(value);
+    if (result.success) continue;
+    const [issue] = result.error.issues;
+    const path = [key, ...(issue?.path ?? [])].join(".");
+    throw new Error(
+      `this project's data doesn't match the Sightlines format (${path}: ${issue?.message ?? "invalid"}).`
+    );
+  }
+}
+
+function migrateV9ToV10(doc: Doc, context: ProjectMigrationContext, report: MigrationReport): Doc {
+  assertV9FloorDoc(doc);
+  const floorDoc = normalizeSurfaceIds({
+    floor: doc.floor as FloorPlan,
+    wallObjects: (doc.wallObjects ?? []) as FloorDoc["wallObjects"],
+    referenceMeasurements: (doc.referenceMeasurements ?? []) as FloorDoc["referenceMeasurements"]
+  });
+  let result: FloorDoc = floorDoc;
+  if (context.mergeTwins === false) {
+    report.wallMerge = { merged: [], leftovers: [] };
+  } else {
+    try {
+      const merge = mergeTwins(floorDoc);
+      result = merge.doc;
+      report.wallMerge = { merged: merge.merged, leftovers: merge.leftovers };
+    } catch (error) {
+      report.wallMerge = {
+        merged: [],
+        leftovers: [],
+        error: error instanceof Error ? error.message : String(error)
+      };
+    }
+  }
+  const wallObjects = result.wallObjects.map((object) => {
+    if (!("connectsToObjectId" in object)) return object;
+    const { connectsToObjectId: _dropped, ...rest } = object as typeof object & {
+      connectsToObjectId?: string;
+    };
+    return rest;
+  });
+  return {
+    ...doc,
+    floor: result.floor,
+    wallObjects,
+    referenceMeasurements: result.referenceMeasurements,
+    schemaVersion: 10
+  };
+}
 
 // ─── v8 -> v9: the per-room floor becomes one wall graph ───────────────────
 //
@@ -1000,6 +1083,8 @@ export function migrateProjectWithReport(
   // load-boundary repair) because every open path snapshots what storage holds
   // and compares it against what it is about to render.
   stored: Project;
+  // The v9 -> v10 twin merge's report, or null when the document was already v10.
+  wallMerge: WallMergeReport | null;
 } {
   const versioned = versionedDocumentSchema.safeParse(input);
 
@@ -1023,6 +1108,7 @@ export function migrateProjectWithReport(
 
   let migrated: Doc = input as Doc;
   let version = schemaVersion;
+  const report: MigrationReport = {};
   while (version < CURRENT_SCHEMA_VERSION) {
     const step = MIGRATIONS[version];
     if (!step) {
@@ -1030,7 +1116,7 @@ export function migrateProjectWithReport(
         `this project uses an old schema version (${version}) that this app can no longer open.`
       );
     }
-    migrated = step(migrated, context);
+    migrated = step(migrated, context, report);
     version += 1;
   }
 
@@ -1043,7 +1129,7 @@ export function migrateProjectWithReport(
 
   try {
     const stored = parseProject(repaired);
-    return { project: stored, repairedCount, stored };
+    return { project: stored, repairedCount, stored, wallMerge: report.wallMerge ?? null };
   } catch (error) {
     if (error instanceof z.ZodError) {
       const [issue] = error.issues;

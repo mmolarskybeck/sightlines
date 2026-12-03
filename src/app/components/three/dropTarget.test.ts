@@ -278,7 +278,7 @@ describe("resolveThreeDrop on a wall", () => {
     ];
     const walls = wallsFor(room);
 
-    const faceA = walls.find((wall) => wall.id === "part-1#a")!;
+    const faceA = walls.find((wall) => wall.id === "part-1")!;
     const faceB = walls.find((wall) => wall.id === "part-1#b")!;
     // Face A runs start->end (+50mm on the left normal); face B runs back the
     // other way on the opposite side.
@@ -287,7 +287,7 @@ describe("resolveThreeDrop on a wall", () => {
 
     const onA = resolveThreeDrop({
       point: worldHit(2500, 1200, faceA.startFloorMm.yMm),
-      tag: { kind: "wall", wallId: "part-1#a" },
+      tag: { kind: "wall", wallId: "part-1" },
       walls,
       dims
     });
@@ -298,7 +298,7 @@ describe("resolveThreeDrop on a wall", () => {
       dims
     });
 
-    expect(onA).toMatchObject({ anchor: "wall", wallId: "part-1#a" });
+    expect(onA).toMatchObject({ anchor: "wall", wallId: "part-1" });
     expect(onA!.xMm).toBeCloseTo(1500);
     // Same physical spot, measured from the other face's own start.
     expect(onB).toMatchObject({ anchor: "wall", wallId: "part-1#b" });
@@ -307,7 +307,7 @@ describe("resolveThreeDrop on a wall", () => {
     // not the room's.
     const high = resolveThreeDrop({
       point: worldHit(2500, 2390, faceA.startFloorMm.yMm),
-      tag: { kind: "wall", wallId: "part-1#a" },
+      tag: { kind: "wall", wallId: "part-1" },
       walls,
       dims
     });

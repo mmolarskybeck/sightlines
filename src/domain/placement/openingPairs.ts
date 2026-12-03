@@ -1,4 +1,5 @@
-import { parseFaceWallId } from "../geometry/freestandingWalls";
+import { isPartitionSurface } from "../floorplan/floorViews";
+import type { FloorPlan } from "../floorplan/types";
 import type { ConnectableOpeningWallObject, Project, WallObject } from "../project";
 
 // A shared-wall door/window is stored as two linked wall objects. Expand a set
@@ -67,11 +68,12 @@ function isConnectable(
 // resolve. The harmful case — both halves on ONE wall — is prevented at drag
 // time (excludeWallId in planSnapTargets) and repaired here.
 //
-// Pointer-level only, so this is also trivially safe on the not-yet-parsed
-// input migrateProject hands it: no floor geometry is read.
+// Pointer-level apart from the partition test, which asks the floor (never the
+// id's spelling) and is safe on the not-yet-parsed input migrateProject hands it.
 export function isStructurallyValidPair(
   a: WallObject | undefined,
-  b: WallObject | undefined
+  b: WallObject | undefined,
+  floor: FloorPlan
 ): boolean {
   if (!isConnectable(a) || !isConnectable(b)) return false;
   // Self-connection.
@@ -81,7 +83,7 @@ export function isStructurallyValidPair(
   // A door never pairs with a window.
   if (a.kind !== b.kind) return false;
   // Never partition faces, and never the same wall.
-  if (parseFaceWallId(a.wallId) !== null || parseFaceWallId(b.wallId) !== null) return false;
+  if (isPartitionSurface(floor, a.wallId) || isPartitionSurface(floor, b.wallId)) return false;
   return a.wallId !== b.wallId;
 }
 
@@ -110,7 +112,7 @@ export function normalizeOpeningPairs(project: Project): {
     if (severedIds.has(wallObject.id)) continue;
 
     const partner = byId.get(wallObject.connectsToObjectId);
-    if (isStructurallyValidPair(wallObject, partner)) continue;
+    if (isStructurallyValidPair(wallObject, partner, project.floor)) continue;
 
     severedIds.add(wallObject.id);
     // Only clear the partner's pointer when it actually points back; an

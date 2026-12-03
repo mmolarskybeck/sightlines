@@ -112,7 +112,7 @@ export function splitWallAt(
     Math.min(blocked.a[0], blocked.b[0]),
     Math.max(blocked.a[1], blocked.b[1])
   ];
-  // A door or window on the bare wall needs room on both faces.
+  // A door or window needs room on both faces.
   const bareUsable: Interval = [
     Math.max(usable.a[0], usable.b[0]),
     Math.min(usable.a[1], usable.b[1])
@@ -139,43 +139,48 @@ export function splitWallAt(
   }
 
   const movedObjectIds: string[] = [];
+  // Every object sits on a face (a bare id is side a). A door or window cuts
+  // both faces, so it needs the union of both blocked intervals and room on
+  // both faces, mirrored into its own face's frame.
+  const inFace = (side: WallSide, [lo, hi]: Interval): Interval =>
+    side === "a" ? [lo, hi] : [L - hi, L - lo];
   const wallObjects: WallObject[] = doc.wallObjects.map((object) => {
     const parsed = parseSurfaceId(object.wallId);
     if (parsed.wallId !== wallId) return object;
-    const side = parsed.side;
+    const side: WallSide = parsed.side ?? "a";
     const isOpening = object.kind === "door" || object.kind === "window";
-    if (side === null && !isOpening) return object;
 
     let x = object.xMm;
-    const shoved =
-      side === null
-        ? shove(x, object.widthMm, bareBlocked, bareUsable)
-        : shove(x, object.widthMm, faceBlocked[side], faceUsable[side]);
+    const shoved = isOpening
+      ? shove(x, object.widthMm, inFace(side, bareBlocked), inFace(side, bareUsable))
+      : shove(x, object.widthMm, faceBlocked[side], faceUsable[side]);
     if (shoved !== null) {
       x = shoved;
       movedObjectIds.push(object.id);
     }
 
+    // Halves split at the blocked interval's midpoint, in the reference frame.
+    const midRef = isOpening ? midBare : side === "a" ? midA : midB;
     if (side === "b") {
-      if (L - x <= midB) return { ...object, xMm: x - (L - dRefMm) };
+      if (L - x <= midRef) return { ...object, xMm: x - (L - dRefMm) };
       return { ...object, wallId: surfaceId(newWallId, "b"), xMm: x };
     }
-    if (x <= (side === "a" ? midA : midBare)) return { ...object, xMm: x };
-    const target = side === "a" ? surfaceId(newWallId, "a") : newWallId;
-    return { ...object, wallId: target, xMm: x - dRefMm };
+    if (x <= midRef) return { ...object, xMm: x };
+    return { ...object, wallId: surfaceId(newWallId, "a"), xMm: x - dRefMm };
   });
 
   const referenceMeasurements: ReferenceMeasurement[] = doc.referenceMeasurements.map((m) => {
     if (m.kind !== "elevation") return m;
     const parsed = parseSurfaceId(m.wallId);
-    if (parsed.wallId !== wallId || parsed.side === null) return m;
+    if (parsed.wallId !== wallId) return m;
+    const side: WallSide = parsed.side ?? "a";
     const midX = (m.start.xMm + m.end.xMm) / 2;
     const shift = (dx: number): ReferenceMeasurement => ({
       ...m,
       start: { ...m.start, xMm: m.start.xMm + dx },
       end: { ...m.end, xMm: m.end.xMm + dx }
     });
-    if (parsed.side === "a") {
+    if (side === "a") {
       if (midX <= midA) return m;
       return { ...shift(-dRefMm), wallId: surfaceId(newWallId, "a") } as ReferenceMeasurement;
     }

@@ -147,15 +147,6 @@ function nativeRooms(floor: FloorPlan): RoomView[] | null {
     const a = faceOfHalfEdge.get(surfaceId(wallId, "a"));
     return a !== undefined && a === faceOfHalfEdge.get(surfaceId(wallId, "b"));
   };
-  // Sides of each wall that bound a room. A wall bounding rooms on both sides
-  // is shared, and its two faces need distinct ids.
-  const roomSidesOf = new Map<string, number>();
-  for (const face of roomFaces) {
-    for (const h of face.halfEdges) {
-      if (!isAntenna(h.wallId)) roomSidesOf.set(h.wallId, (roomSidesOf.get(h.wallId) ?? 0) + 1);
-    }
-  }
-
   // A partition's room: an antenna belongs to the face it pokes into, so one
   // in an unroomed face belongs to no room (and an overlapping legacy room's
   // face cannot take it). A wall on no face goes by its midpoint, with
@@ -207,7 +198,6 @@ function nativeRooms(floor: FloorPlan): RoomView[] | null {
         wallById.get(h.wallId) as PlanWall,
         h.side,
         room.id,
-        (roomSidesOf.get(h.wallId) ?? 0) > 1,
         pointById
       )
     );
@@ -227,16 +217,14 @@ function nativeRooms(floor: FloorPlan): RoomView[] | null {
   });
 }
 
-// The face of `wall` on `side`, as the room on that side sees it. A wall that
-// bounds one room keeps the stored spelling: the bare wall id, oriented along
-// the reference line, which is the frame its objects' x is stored in. A wall
-// two rooms share (none exist before v10's twin merge) gives each side its own
-// id, `W#a` / `W#b`, oriented with the viewer on the left (plan §3 face frame).
+// The face of `wall` on `side`, as the room on that side sees it: id
+// `surfaceId(wall, side)` (bare for side a, `W#b` for side b), oriented with
+// the viewer on the left (plan §3 face frame), so side b runs end -> start.
+// Whether another room reads the other side never changes the id or frame.
 function boundarySurface(
   wall: PlanWall,
   side: WallSide,
   roomId: string,
-  shared: boolean,
   pointById: Map<string, Point>
 ): SurfaceView {
   const s = pointById.get(wall.startVertexId) as Point;
@@ -247,7 +235,7 @@ function boundarySurface(
     xMm: p.xMm + n.xMm * offset,
     yMm: p.yMm + n.yMm * offset
   });
-  const reversed = shared && side === "b";
+  const reversed = side === "b";
   const [startId, endId] = reversed
     ? [wall.endVertexId, wall.startVertexId]
     : [wall.startVertexId, wall.endVertexId];
@@ -256,7 +244,7 @@ function boundarySurface(
   const dx = endPoint.xMm - startPoint.xMm;
   const dy = endPoint.yMm - startPoint.yMm;
   return {
-    id: shared ? surfaceId(wall.id, side) : wall.id,
+    id: surfaceId(wall.id, side),
     roomId,
     name: wall.sideNames?.[side] ?? wall.name,
     startVertexId: startId,
@@ -301,14 +289,14 @@ function writtenRoomViews(floor: FloorPlan): RoomView[] {
   return written.map((placement): RoomView => {
     const { room } = placement;
     const boundary = getWallsWithGeometry(room).map((wall): SurfaceView => {
-      // A face of a shared wall is written as `W#a` / `W#b`.
+      // Side b is written `W#b`; a bare id is side a.
       const parsed = parseSurfaceId(wall.id);
       const stored = wallById.get(parsed.wallId);
       return {
         ...wall,
         kind: "boundary",
         wallId: parsed.wallId,
-        side: parsed.side ?? (stored?.bodySide === "a" ? "b" : "a"),
+        side: parsed.side ?? "a",
         thicknessMm: stored?.thicknessMm ?? 0,
         startFloorMm: { xMm: wall.start.xMm, yMm: wall.start.yMm },
         endFloorMm: { xMm: wall.end.xMm, yMm: wall.end.yMm }
@@ -447,9 +435,15 @@ export function getSurface(floor: FloorPlan, surfaceId: string): SurfaceView | n
 }
 
 // True when the id names a partition face. Ask this, never the id's spelling:
-// from v10 every room face is spelled `W#a` / `W#b` as well.
+// every wall's faces are spelled the same way (bare / `W#b`). Safe on a floor
+// that has not been validated yet (pre-parse repairs, schema refinements):
+// a floor with no derivable views has no partition faces.
 export function isPartitionSurface(floor: FloorPlan, surfaceId: string): boolean {
-  return getSurface(floor, surfaceId)?.kind === "partition";
+  try {
+    return getSurface(floor, surfaceId)?.kind === "partition";
+  } catch {
+    return false;
+  }
 }
 
 // The surfaces of one room: its boundary, then its partition faces.

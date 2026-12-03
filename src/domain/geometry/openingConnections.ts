@@ -1,5 +1,5 @@
+import { isPartitionSurface } from "../floorplan/floorViews";
 import type { ConnectableOpeningWallObject, Project } from "../project";
-import { parseFaceWallId } from "./freestandingWalls";
 import { floorWallDirection, getFloorWalls, type FloorWall } from "./planObjects";
 import { clamp } from "./scalar";
 import { dot, pointAlong, pointToLineDistance, projectScalar } from "./vector";
@@ -71,8 +71,8 @@ export function evaluateOpeningPairWith(
     aId === bId ||
     a.opening.kind !== b.opening.kind ||
     a.wall.id === b.wall.id ||
-    parseFaceWallId(a.wall.id) !== null ||
-    parseFaceWallId(b.wall.id) !== null
+    isPartitionSurface(project.floor, a.wall.id) ||
+    isPartitionSurface(project.floor, b.wall.id)
   ) {
     return { status: "misaligned", reason: "no-overlap" };
   }

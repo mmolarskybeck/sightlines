@@ -38,7 +38,7 @@ export function selectElevationPartitions(
   partitions: readonly FloorPartition[],
   target: { roomId: string; wallId: string }
 ): FloorPartition[] {
-  // A bare id is a room wall, which no partition shares.
+  // The face's wall id (side a is bare, side b `#b`); only a partition matches.
   const ownFreestandingWallId = parseSurfaceId(target.wallId).wallId;
   return partitions.filter(
     (partition) =>

@@ -19,9 +19,9 @@ const legacyFloorCache = new WeakMap<FloorPlan, Floor>();
 
 // The legacy per-room view of a floor: every placement has zero offsets and
 // floor-space coordinates. Memoised on the floor object, so the result is
-// referentially stable for as long as the floor is unchanged. A wall bounding
-// one room appears under its bare id in its stored direction; a face of a wall
-// two rooms share appears as `W#a` / `W#b`, side b running end -> start.
+// referentially stable for as long as the floor is unchanged. Each room's wall
+// appears as the face it reads, `surfaceId(W, side)`: side a under the bare id
+// in its stored direction, side b as `W#b` running end -> start.
 export function selectLegacyFloor(project: { floor: FloorPlan }): Floor {
   const { floor } = project;
   const cached = legacyFloorCache.get(floor);
@@ -205,7 +205,7 @@ export function writeLegacyRooms(base: FloorPlan, nextRooms: readonly RoomPlacem
   // Boundary walls, across every room: a shared wall's two faces arrive from
   // two rooms and both write to one stored wall. A wall is shared when more
   // than one room read a face of it — never inferred from the id spelling,
-  // which v10 makes `W#a` / `W#b` for every room wall.
+  // which depends only on the side (bare / `W#b`).
   const beforeWalls = new Map<string, { wall: Wall; roomId: string }>();
   const faceCount = new Map<string, number>();
   for (const p of before) {

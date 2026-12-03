@@ -1,7 +1,7 @@
 import type { FloorPlan, PlanWall } from "../domain/floorplan/types";
 
 // Rooms A (x 0–4000) and B (x 4000–8000) share wall s (p1 → p4, 3000 long).
-// A reads its side a as `s#a`; B reads side b as `s#b`, running p4 → p1.
+// A reads its side a as `s`; B reads side b as `s#b`, running p4 → p1.
 export function sharedFloor(): FloorPlan {
   const v = (id: string, xMm: number, yMm: number) => ({ id, xMm, yMm });
   const w = (id: string, s: string, e: string, extra: Partial<PlanWall> = {}): PlanWall => ({

@@ -1,5 +1,5 @@
+import { isPartitionSurface } from "../floorplan/floorViews";
 import type { DoorLeaf, Project } from "../project";
-import { parseFaceWallId } from "./freestandingWalls";
 import {
   OPENING_PAIR_ANGLE_TOLERANCE_DEG,
   OPENING_PAIR_MAX_GAP_MM
@@ -59,8 +59,8 @@ function boundaryBetween(
   if (candidate.id === source.id) return null;
   if (source.lengthMm <= 0 || candidate.lengthMm <= 0) return null;
   // Perimeter walls only; a candidate on the same room can't be an abutment.
-  if (parseFaceWallId(source.id) !== null) return null;
-  if (parseFaceWallId(candidate.id) !== null) return null;
+  if (isPartitionSurface(project.floor, source.id)) return null;
+  if (isPartitionSurface(project.floor, candidate.id)) return null;
   if (roomIdOfWall(project, candidate.id) === roomIdOfWall(project, source.id)) return null;
 
   const sourceDir = floorWallDirection(source);
