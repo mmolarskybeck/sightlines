@@ -5,6 +5,8 @@ import { getFloorWalls } from "./planObjects";
 import { splitWall } from "./reshapeRoom";
 import { findSharedBoundary, type SharedBoundary } from "./sharedWalls";
 import { writeLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
+import { parseSurfaceId } from "../floorplan/surfaceId";
+import { wallFrame } from "../floorplan/wallFrame";
 
 // The single home for the open-wall cascade rule, mirroring roomCascade.ts.
 // Opening a wall removes its SURFACE while the wall record stays in the closed
@@ -77,6 +79,23 @@ export function getCounterpartBackings(
       lengthMm: candidate.lengthMm,
       coversWholeWall: loMm === 0 && hiMm === candidate.lengthMm
     });
+  }
+
+  // Another room's face of this same stored wall opens with it, whole.
+  const storedId = parseSurfaceId(wallId).wallId;
+  const storedLengthMm = wallFrame(project.floor, storedId).lengthMm;
+  for (const placement of selectLegacyFloor(project).rooms) {
+    for (const wall of placement.room.walls) {
+      if (wall.id === wallId || parseSurfaceId(wall.id).wallId !== storedId) continue;
+      if (backings.some((backing) => backing.wallId === wall.id)) continue;
+      backings.push({
+        wallId: wall.id,
+        loMm: 0,
+        hiMm: storedLengthMm,
+        lengthMm: storedLengthMm,
+        coversWholeWall: true
+      });
+    }
   }
   return backings;
 }
@@ -174,10 +193,17 @@ export function getWallOpenEligibility(project: Project, wallId: string): WallOp
       continue;
     }
     const backing = backings.find((candidate) => candidate.wallId === wallObject.wallId);
-    if (!backing) continue;
-    if (wallObject.xMm >= backing.loMm && wallObject.xMm <= backing.hiMm) {
-      doomed.add(wallObject.id);
+    if (backing) {
+      if (wallObject.xMm >= backing.loMm && wallObject.xMm <= backing.hiMm) doomed.add(wallObject.id);
+      continue;
     }
+    // The other face of a shared counterpart opens over the same run, mirrored.
+    const behind = backings.find((candidate) =>
+      otherFacesOf(project, candidate.wallId).includes(wallObject.wallId)
+    );
+    if (!behind) continue;
+    const x = behind.lengthMm - wallObject.xMm;
+    if (x >= behind.loMm && x <= behind.hiMm) doomed.add(wallObject.id);
   }
 
   const unhungArtworkObjectIds = new Set<string>();
@@ -220,6 +246,16 @@ export function getWallOpenEligibility(project: Project, wallId: string): WallOp
       sharedRoomNames
     }
   };
+}
+
+// The faces of the same stored wall that other rooms read.
+function otherFacesOf(project: Project, faceId: string): string[] {
+  const storedId = parseSurfaceId(faceId).wallId;
+  return selectLegacyFloor(project).rooms.flatMap((placement) =>
+    placement.room.walls
+      .filter((wall) => wall.id !== faceId && parseSurfaceId(wall.id).wallId === storedId)
+      .map((wall) => wall.id)
+  );
 }
 
 function roomNameOfWall(project: Project, wallId: string): string | null {
@@ -279,21 +315,24 @@ export function openWallInProject(project: Project, wallId: string): WallOpenRes
       continue;
     }
 
-    // Cut the FAR end first: splitWall keeps the original id on the near
-    // segment, so cutting at `hi` and then at `lo` leaves the middle piece as
-    // the second segment of the second cut — the one we want.
+    // Cut the FAR end first, then the near one, following each split's own
+    // near/far ids (on a shared wall's side b the original id is the far piece).
     let targetId = backing.wallId;
     if (backing.hiMm < backing.lengthMm) {
       const far = splitWall(working, targetId, backing.hiMm);
       working = far.project;
-      // targetId still names [0, hi]; far.newWallId is the discarded tail.
+      targetId = far.nearWallId; // [0, hi]; the far piece is the discarded tail.
     }
     if (backing.loMm > 0) {
       const near = splitWall(working, targetId, backing.loMm);
       working = near.project;
-      targetId = near.newWallId; // [lo, hi] — the run behind the opened wall.
+      targetId = near.farWallId; // [lo, hi] — the run behind the opened wall.
     }
     openIds.add(targetId);
+  }
+  // An opened piece of a wall two rooms share opens on both faces.
+  for (const id of [...openIds]) {
+    for (const otherFace of otherFacesOf(working, id)) openIds.add(otherFace);
   }
 
   // Re-derive the cascade against the POST-SPLIT project: object ids are stable

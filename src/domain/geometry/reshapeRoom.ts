@@ -6,12 +6,18 @@
 import type { Floor, Project, Room, RoomPlacement, RoomVertex, Wall, WallObject } from "../project";
 import type { GeometryEditResult } from "./editRoom";
 import { getFloorWalls, projectPointToWall } from "./planObjects";
-import { isSimplePolygon, type Point } from "./polygon";
+import { isSimplePolygon, segmentsIntersect, type Point } from "./polygon";
 import { findVertex } from "./wallLoop";
 import { getWallGeometry } from "./walls";
 import type { Vector2 } from "./vector";
 import { add, normalize as normalizeVec, scale, vectorLength } from "./vector";
 import { writeLegacyRooms, selectLegacyFloor } from "../floorplan/legacyFloor";
+import { parseSurfaceId, surfaceId, toRefX } from "../floorplan/surfaceId";
+import { wallFrame } from "../floorplan/wallFrame";
+import { splitWallAt } from "../floorplan/splitWall";
+import { mergeWallsAtVertex } from "../floorplan/mergeWalls";
+import { legacyAnchors } from "../floorplan/migrateV9";
+import { getRooms, type RoomView } from "../floorplan/floorViews";
 
 // Same floor as createRoom.ts's MIN_VERTEX_SPACING_MM — a vertex landing
 // this close to a neighbour collapses a wall to (near) zero length, which
@@ -238,11 +244,88 @@ function nextRoomLocalId(existingIds: Set<string>, prefix: string): string {
   return `${prefix}-${n}`;
 }
 
+// How many rooms read a face of this stored wall: more than one means shared.
+function roomsReadingWall(project: Project, storedWallId: string): number {
+  return selectLegacyFloor(project).rooms.filter((p) =>
+    p.room.walls.some((w) => parseSurfaceId(w.id).wallId === storedWallId)
+  ).length;
+}
+
+function uniqueFloorId(base: string, taken: ReadonlySet<string>): string {
+  let id = base;
+  for (let k = 2; taken.has(id); k += 1) id = `${base}-${k}`;
+  return id;
+}
+
+// A split's result. In the edited face's own x frame, `nearWallId` holds
+// [0, xAlong] and `farWallId` [xAlong, L]; `newWallId` is whichever face id is
+// new (the far one, except on a shared wall's side b, where the stored wall
+// keeps reference [0, L − xAlong], which is the face's far end).
+export type SplitWallResult = GeometryEditResult & {
+  newWallId: string;
+  nearWallId: string;
+  farWallId: string;
+};
+
+// A wall two rooms share is split natively so both faces and their objects
+// split together (the legacy room edit cannot rewire a shared wall).
+function splitSharedWall(
+  project: Project,
+  faceId: string,
+  storedId: string,
+  side: "a" | "b",
+  xAlongMm: number
+): SplitWallResult {
+  const { lengthMm } = wallFrame(project.floor, storedId);
+  if (
+    !Number.isFinite(xAlongMm) ||
+    xAlongMm < MIN_VERTEX_SPACING_MM ||
+    xAlongMm > lengthMm - MIN_VERTEX_SPACING_MM
+  ) {
+    throw new Error("Can’t split this close to a wall’s end. Drag the split point further in.");
+  }
+  const newWallId = uniqueFloorId(`${storedId}-split`, new Set(project.floor.walls.map((w) => w.id)));
+  const newVertexId = uniqueFloorId(`${storedId}-v-split`, new Set(project.floor.vertices.map((v) => v.id)));
+  const result = splitWallAt(
+    {
+      floor: project.floor,
+      wallObjects: project.wallObjects,
+      referenceMeasurements: project.referenceMeasurements ?? []
+    },
+    storedId,
+    toRefX(side, xAlongMm, lengthMm),
+    { newWallId, newVertexId }
+  );
+  return {
+    project: {
+      ...project,
+      floor: result.doc.floor,
+      wallObjects: result.doc.wallObjects,
+      referenceMeasurements: result.doc.referenceMeasurements
+    },
+    // Both faces split, and the junction shove can move objects on either.
+    changedWallIds: [
+      faceId,
+      surfaceId(newWallId, side),
+      surfaceId(storedId, side === "a" ? "b" : "a"),
+      surfaceId(newWallId, side === "a" ? "b" : "a")
+    ],
+    anchorVertexId: newVertexId,
+    newWallId: surfaceId(newWallId, side),
+    nearWallId: side === "a" ? faceId : surfaceId(newWallId, side),
+    farWallId: side === "a" ? surfaceId(newWallId, side) : faceId
+  };
+}
+
 export function splitWall(
   project: Project,
   wallId: string,
   xAlongMm: number
-): GeometryEditResult & { newWallId: string } {
+): SplitWallResult {
+  const { wallId: storedId, side: parsedSide } = parseSurfaceId(wallId);
+  if (roomsReadingWall(project, storedId) > 1) {
+    return splitSharedWall(project, wallId, storedId, parsedSide ?? "a", xAlongMm);
+  }
   const placement = findRoomPlacementByWallId(project, wallId);
   const room = placement.room;
   const wallIndex = room.walls.findIndex((wall) => wall.id === wallId);
@@ -323,7 +406,76 @@ export function splitWall(
     project: nextProject,
     changedWallIds: [wallId, newWallId],
     anchorVertexId: newVertex.id,
-    newWallId
+    newWallId,
+    nearWallId: wallId,
+    farWallId: newWallId
+  };
+}
+
+// A corner between two walls that two rooms share: merged natively, so both
+// rooms lose the corner together. Every room on it must stay a simple polygon
+// with three corners, and the new wall must cross no other wall.
+function deleteSharedVertex(project: Project, roomId: string, vertexId: string): GeometryEditResult {
+  const rooms = getRooms(project.floor);
+  const pos = new Map(project.floor.vertices.map((v) => [v.id, v]));
+  const at = (id: string): Point => {
+    const v = pos.get(id)!;
+    return { xMm: v.xMm, yMm: v.yMm };
+  };
+  // Boundary order is the face cycle, so the starts are the room's loop.
+  const polygonWithout = (room: RoomView): Point[] =>
+    room.boundary.filter((s) => s.startVertexId !== vertexId).map((s) => at(s.startVertexId));
+  for (const room of rooms) {
+    if (!room.boundary.some((s) => s.startVertexId === vertexId)) continue;
+    const poly = polygonWithout(room);
+    if (poly.length < 3) {
+      throw new Error("A room needs at least three corners. This is the last one that can go.");
+    }
+    if (!isSimplePolygon(poly)) throw new Error("Removing that corner would cross another wall.");
+  }
+  const touching = project.floor.walls.filter(
+    (w) => w.startVertexId === vertexId || w.endVertexId === vertexId
+  );
+  const ends = touching.map((w) => (w.startVertexId === vertexId ? w.endVertexId : w.startVertexId));
+  const crosses = project.floor.walls.some((w) => {
+    if (touching.includes(w)) return false;
+    if (ends.includes(w.startVertexId) || ends.includes(w.endVertexId)) return false;
+    return segmentsIntersect(at(ends[0]), at(ends[1]), at(w.startVertexId), at(w.endVertexId));
+  });
+  if (crosses) throw new Error("Removing that corner would cross another wall.");
+
+  const merged = mergeWallsAtVertex(
+    {
+      floor: project.floor,
+      wallObjects: project.wallObjects,
+      referenceMeasurements: project.referenceMeasurements ?? []
+    },
+    vertexId
+  );
+  const roomById = new Map(rooms.map((room) => [room.id, room]));
+  const anchors = legacyAnchors(project.floor.rooms.map((r) => polygonWithout(roomById.get(r.id)!)));
+  const floor = {
+    ...merged.doc.floor,
+    rooms: merged.doc.floor.rooms.map((r, i) => ({ ...r, anchor: anchors[i] }))
+  };
+  const kept = merged.keptWallId;
+  // The edited room's face first: the store falls back to it for wall context.
+  const own = getRooms(floor)
+    .find((room) => room.id === roomId)
+    ?.boundary.find((s) => s.wallId === kept)?.id;
+  const changed = [surfaceId(kept, "a"), surfaceId(kept, "b")].sort((p, q) =>
+    p === own ? -1 : q === own ? 1 : 0
+  );
+  const keptWall = floor.walls.find((w) => w.id === kept)!;
+  return {
+    project: {
+      ...project,
+      floor,
+      wallObjects: merged.doc.wallObjects,
+      referenceMeasurements: merged.doc.referenceMeasurements
+    },
+    changedWallIds: changed,
+    anchorVertexId: keptWall.startVertexId
   };
 }
 
@@ -331,6 +483,13 @@ export function deleteRoomVertex(project: Project, roomId: string, vertexId: str
   const placement = findRoomPlacementByRoomId(project, roomId);
   const room = placement.room;
   findVertex(room, vertexId); // throws if missing
+  const touching = project.floor.walls.filter((w) => w.startVertexId === vertexId || w.endVertexId === vertexId);
+  if (touching.length !== 2) {
+    throw new Error("That corner is shared with another room’s walls, so it can’t be removed here.");
+  }
+  if (touching.some((w) => roomsReadingWall(project, w.id) > 1)) {
+    return deleteSharedVertex(project, roomId, vertexId);
+  }
 
   if (room.vertices.length <= 3) {
     throw new Error("A room needs at least three corners. This is the last one that can go.");
