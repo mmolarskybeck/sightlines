@@ -3,8 +3,8 @@ import { canCloseOnWall, snapDrawPointToRooms } from "./drawSnapping";
 import type { SurfaceView } from "../floorplan/floorViews";
 import type { Point } from "../snapping/resolveSnap";
 
-// Minimal FloorWall: snapDrawPointToRooms / canCloseOnWall only read id,
-// startFloorMm, endFloorMm, lengthMm. A horizontal wall start→end unless given
+// Minimal SurfaceView: snapDrawPointToRooms / canCloseOnWall only read id,
+// kind, startFloorMm, endFloorMm, lengthMm. A horizontal wall start→end unless given
 // explicit endpoints. Cast keeps the fixture from having to invent every
 // WallWithGeometry field the real derivation fills in.
 function wall(

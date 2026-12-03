@@ -75,6 +75,7 @@ import {
   roomIdOf
 } from "./store";
 import { floorPlanFromLegacyRooms, selectLegacyFloor } from "../domain/floorplan/legacyFloor";
+import { sharedFloor } from "../test/sharedWallFloor";
 
 type LegacyPlacement = ReturnType<typeof selectLegacyFloor>["rooms"][number];
 const minX = (p: LegacyPlacement) => Math.min(...p.room.vertices.map((v) => v.xMm));
@@ -4840,6 +4841,76 @@ describe("app store", () => {
           store.getState().commitArrangeSession();
           expect(xById(a.placementId)).toBeCloseTo(2700);
           expect(store.getState().undoStack).toHaveLength(undoStackBefore + 1);
+        });
+      });
+
+      describe("through openings on a shared wall", () => {
+        // Door d1 is stored on face s#a at 1000 (550..1450 of 3000). Face s#b
+        // runs the other way, so it shows the door through at 1550..2450. The
+        // works hang on s#b and must treat that copy as their right boundary.
+        function worksBesideAThroughDoor() {
+          const wallObject = (
+            id: string,
+            kind: "artwork" | "door",
+            wallId: string,
+            xMm: number,
+            widthMm: number
+          ): Project["wallObjects"][number] =>
+            kind === "door"
+              ? {
+                  id,
+                  kind,
+                  wallId,
+                  xMm,
+                  yMm: 1050,
+                  widthMm,
+                  heightMm: 2100,
+                  blocksPlacement: true
+                }
+              : {
+                  id,
+                  kind,
+                  artworkId: `${id}-work`,
+                  wallId,
+                  xMm,
+                  yMm: 1450,
+                  widthMm,
+                  heightMm: 400
+                };
+          store.setState({
+            project: {
+              ...store.getState().project!,
+              floor: sharedFloor(),
+              wallObjects: [
+                wallObject("d1", "door", "s#a", 1000, 900),
+                wallObject("a", "artwork", "s#b", 400, 300),
+                wallObject("b", "artwork", "s#b", 1000, 300)
+              ]
+            }
+          });
+          store.getState().setObjectSelection(["a", "b"]);
+        }
+
+        it("bounds an arrange session at the door stored on the other face", () => {
+          worksBesideAThroughDoor();
+          store.getState().beginArrangeSession("equal");
+
+          const session = store.getState().arrangeSession!;
+          expect(session.openZoneBoundsMm.startMm).toBeCloseTo(0);
+          expect(session.openZoneBoundsMm.endMm).toBeCloseTo(1550);
+          expect(session.insetBoundary.left).toMatchObject({ type: "wall" });
+          expect(session.insetBoundary.right).toMatchObject({ type: "object", objectId: "d1" });
+        });
+
+        it("centers between the wall end and the through door", async () => {
+          worksBesideAThroughDoor();
+          await store.getState().centerSelectionBetweenBoundaries();
+
+          // Group spans 250..1150 (900 wide) in a 0..1550 span: start at 325.
+          expect(xById("a")).toBeCloseTo(475);
+          expect(xById("b")).toBeCloseTo(1075);
+          // The stored door is never moved.
+          expect(xById("d1")).toBe(1000);
         });
       });
 

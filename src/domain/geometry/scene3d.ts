@@ -316,11 +316,11 @@ export function deriveScene3d(
   const floorWallsById = buildFloorWallsById(project);
   // Keyed by surface id, then object id: a through copy shares the stored
   // object's id but sits on the other face, leading into the other room.
-  const openConnectionsByObjectId = new Map<string, Map<string, OpenConnection3d>>();
+  const openConnectionsBySurface = new Map<string, Map<string, OpenConnection3d>>();
   const connect = (wallId: string, objectId: string, connection: OpenConnection3d) => {
-    const perWall = openConnectionsByObjectId.get(wallId);
+    const perWall = openConnectionsBySurface.get(wallId);
     if (perWall) perWall.set(objectId, connection);
-    else openConnectionsByObjectId.set(wallId, new Map([[objectId, connection]]));
+    else openConnectionsBySurface.set(wallId, new Map([[objectId, connection]]));
   };
   for (const a of project.wallObjects) {
     if (
@@ -381,7 +381,7 @@ export function deriveScene3d(
   // now need the rooms' floor-space polygons to resolve a suspension anchor
   // (see suspensionFields), and re-deriving them per object would be quadratic.
   const rooms = selectLegacyFloor(project).rooms.map((placement) =>
-    deriveRoom(placement, wallObjectsByWallId, artworksById, openConnectionsByObjectId)
+    deriveRoom(placement, wallObjectsByWallId, artworksById, openConnectionsBySurface)
   );
 
   return {
@@ -497,7 +497,7 @@ function deriveRoom(
   placement: RoomPlacement,
   wallObjectsByWallId: ReadonlyMap<string, WallObject[]>,
   artworksById: ReadonlyMap<string, Artwork>,
-  openConnectionsByObjectId: OpenConnections
+  openConnectionsBySurface: OpenConnections
 ): Room3d {
   const { room } = placement;
 
@@ -537,7 +537,7 @@ function deriveRoom(
       toPanelLocalX,
       artworksById,
       true,
-      openConnectionsByObjectId,
+      openConnectionsBySurface,
       isCounterClockwise
     );
 
@@ -571,7 +571,7 @@ function deriveRoom(
         (xMm) => xMm,
         artworksById,
         false,
-        openConnectionsByObjectId,
+        openConnectionsBySurface,
         // Never consulted: allowHoles is false (openings are disallowed on
         // partitions, spec §2) so the leaf branch below is unreachable here.
         // `true` is passed only to match the identity mapping `(xMm) => xMm`
@@ -618,7 +618,7 @@ function derivePanelContents(
   toLocalX: (xMm: number) => number,
   artworksById: ReadonlyMap<string, Artwork>,
   allowHoles: boolean,
-  openConnectionsByObjectId: OpenConnections,
+  openConnectionsBySurface: OpenConnections,
   // Same flag deriveRoom used to decide whether to swap wall endpoints (and
   // therefore build toLocalX as the identity vs. `lengthMm - xMm`). A hinged
   // door's `hingeAtStart` is authored-direction relative (DoorLeaf, project.ts)
@@ -698,7 +698,7 @@ function derivePanelContents(
       // Door/window -> cutout. Doors run floor-to-top regardless of the stored
       // center (spec §5.1); windows keep their floating extent. The render layer
       // punches these through the wall verbatim.
-      const openConnection = openConnectionsByObjectId.get(object.wallId)?.get(object.id);
+      const openConnection = openConnectionsBySurface.get(object.wallId)?.get(object.id);
       const ownVertical = openingVerticalExtent(object);
       const rawAuthoredXMin = openConnection?.clearX?.xMinMm ?? object.xMm - object.widthMm / 2;
       const rawAuthoredXMax = openConnection?.clearX?.xMaxMm ?? object.xMm + object.widthMm / 2;

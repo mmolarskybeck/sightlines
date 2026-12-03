@@ -254,12 +254,14 @@ export function getWallPlacementCenterTarget(
   self: WallObjectBase,
   wallObjects: WallObject[],
   wallLengthMm: number,
-  partitionNeighbors: readonly PartitionNeighborShim[] = []
+  partitionNeighbors: readonly PartitionNeighborShim[] = [],
+  throughWallOpenings: readonly WallObject[] = []
 ): { xMm: number; boundaryKind: WallPlacementCenterBoundaryKind } {
   const others: WallObjectBase[] = [
     ...wallObjects.filter(
       (wallObject) => wallObject.id !== self.id && wallObject.wallId === self.wallId
     ),
+    ...throughWallOpenings.filter((wallObject) => wallObject.id !== self.id),
     ...partitionNeighbors
   ];
 
@@ -270,7 +272,9 @@ export function getWallPlacementCenterTarget(
   const kindOf = (detection: BoundaryDetection): WallPlacementBoundaryObjectKind => {
     if (detection.type === "wall") return "wall";
     if (findPartitionNeighborShim(partitionNeighbors, detection.objectId)) return "partition";
-    const object = wallObjects.find((candidate) => candidate.id === detection.objectId);
+    const object =
+      wallObjects.find((candidate) => candidate.id === detection.objectId) ??
+      throughWallOpenings.find((candidate) => candidate.id === detection.objectId);
     return object?.kind ?? "wall";
   };
 

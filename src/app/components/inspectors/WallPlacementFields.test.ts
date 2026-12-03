@@ -170,4 +170,23 @@ describe("partition neighbours in the wall placement inspector", () => {
     expect(edges.leftNeighborRightEdgeMm).toBe(900);
     expect(edges.leftNeighborIsPartition).toBe(false);
   });
+
+  it("centers between a through opening on the other face and the wall end", () => {
+    const throughDoor: OpeningWallObject = {
+      id: "through-door",
+      kind: "door",
+      blocksPlacement: true,
+      wallId: "wall-1",
+      xMm: 400,
+      yMm: 1050,
+      widthMm: 400,
+      heightMm: 2100
+    };
+
+    // Door spans 200..600; open span to the right is 600..2400 -> midpoint 1500.
+    expect(getWallPlacementCenterTarget(self, [self], 2400, [], [throughDoor])).toEqual({
+      xMm: 1500,
+      boundaryKind: "open"
+    });
+  });
 });

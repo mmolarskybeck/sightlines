@@ -56,6 +56,9 @@ export type UseArrangeReadoutParams = {
   // derivePartitionNeighborShimsForFloorWall). Defaults to none so existing
   // callers and tests are unaffected.
   partitionNeighbors?: readonly PartitionNeighborShim[];
+  // Doors and windows stored on the arrange wall's other face, already in this
+  // face's frame (from throughOpenings). Defaults to none.
+  throughWallOpenings?: readonly WallObject[];
 };
 
 // Keep display-name lookups out of the geometry domain.
@@ -63,7 +66,8 @@ function resolveBoundary(
   detection: BoundaryDetection,
   wallObjects: Project["wallObjects"],
   artworksById: Map<string, Artwork>,
-  partitionNeighbors: readonly PartitionNeighborShim[]
+  partitionNeighbors: readonly PartitionNeighborShim[],
+  throughWallOpenings: readonly WallObject[]
 ): ArrangeBoundary {
   if (detection.type === "wall") return { type: "wall" };
   // Partition shims are not wall objects, so they must be resolved BEFORE the
@@ -72,7 +76,9 @@ function resolveBoundary(
   if (partition) {
     return { type: "object", kind: "partition", name: partition.partitionName };
   }
-  const object = wallObjects.find((wallObject) => wallObject.id === detection.objectId);
+  const object =
+    wallObjects.find((wallObject) => wallObject.id === detection.objectId) ??
+    throughWallOpenings.find((wallObject) => wallObject.id === detection.objectId);
   if (!object) return { type: "wall" };
   if (object.kind === "artwork") {
     return {
@@ -104,7 +110,8 @@ export function deriveArrangeReadout({
   lastInsetAnchor,
   lastArrangeMode,
   lastEvenZone,
-  partitionNeighbors = []
+  partitionNeighbors = [],
+  throughWallOpenings = []
 }: UseArrangeReadoutParams): ArrangeReadout | null {
   if (!arrangeWall) return null;
 
@@ -129,6 +136,7 @@ export function deriveArrangeReadout({
           wallObject.wallId === arrangeWall.id && !selectedObjectIds.includes(wallObject.id)
       )
       .map(withResolvedArtworkFootprint),
+    ...throughWallOpenings.filter((wallObject) => !selectedObjectIds.includes(wallObject.id)),
     ...partitionNeighbors
   ];
   // Freeze open-space bounds during a live preview.
@@ -161,13 +169,15 @@ export function deriveArrangeReadout({
     leftBoundaryDetection,
     wallObjects,
     artworksById,
-    partitionNeighbors
+    partitionNeighbors,
+    throughWallOpenings
   );
   const rightBoundary = resolveBoundary(
     rightBoundaryDetection,
     wallObjects,
     artworksById,
-    partitionNeighbors
+    partitionNeighbors,
+    throughWallOpenings
   );
   // Measure from detected boundaries, which may be neighbouring objects.
   const memberLeftEdgeMm = Math.min(

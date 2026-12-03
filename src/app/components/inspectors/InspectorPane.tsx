@@ -4,6 +4,7 @@ import {
   getRectangleRoomDimensions,
 } from "../../../domain/geometry/walls";
 import { getHangableSurfaces, isPartitionSurface } from "../../../domain/floorplan/floorViews";
+import { throughOpenings } from "../../../domain/floorplan/throughOpenings";
 import {
   effectivePlacementForm,
   type PlacementForm
@@ -418,6 +419,8 @@ export function InspectorPane({
   // derivePartitionNeighborShimsForFloorWall.
   const partitionNeighborShimsForWall = (wallId: string | null | undefined) =>
     wallId ? derivePartitionNeighborShimsForFloorWall(project.floor, wallId) : [];
+  const throughOpeningsForWall = (wallId: string | undefined) =>
+    wallId ? throughOpenings(project.floor, project.wallObjects, wallId) : [];
   const placedWallObjectPartitions = partitionNeighborShimsForWall(placedWallObject?.wallId);
   const wallPlacementNeighbors = placedWallObjectFootprint
     ? getWallPlacementNeighborEdges(
@@ -438,7 +441,8 @@ export function InspectorPane({
           placedWallObjectFootprint,
           wallPlacementGeometryObjects,
           placedWallObjectWall.lengthMm,
-          placedWallObjectPartitions
+          placedWallObjectPartitions,
+          throughOpeningsForWall(placedWallObject?.wallId)
         )
       : { xMm: 0, boundaryKind: "wall" as const };
 
@@ -480,7 +484,8 @@ export function InspectorPane({
           selectedWallCase as unknown as ArtworkWallObject,
           project.wallObjects,
           selectedWallCaseWall.lengthMm,
-          partitionNeighborShimsForWall(selectedWallCase.wallId)
+          partitionNeighborShimsForWall(selectedWallCase.wallId),
+          throughOpeningsForWall(selectedWallCase.wallId)
         )
       : { xMm: 0, boundaryKind: "wall" as const };
   const selectedFloorCase: CaseFloorObject | null = selectedOpeningId
@@ -521,7 +526,8 @@ export function InspectorPane({
           selectedWallShelf as unknown as ArtworkWallObject,
           project.wallObjects,
           selectedWallShelfWall.lengthMm,
-          partitionNeighborShimsForWall(selectedWallShelf.wallId)
+          partitionNeighborShimsForWall(selectedWallShelf.wallId),
+          throughOpeningsForWall(selectedWallShelf.wallId)
         )
       : { xMm: 0, boundaryKind: "wall" as const };
 
@@ -541,7 +547,8 @@ export function InspectorPane({
           selectedWallText as unknown as ArtworkWallObject,
           project.wallObjects,
           selectedWallTextWall.lengthMm,
-          partitionNeighborShimsForWall(selectedWallText.wallId)
+          partitionNeighborShimsForWall(selectedWallText.wallId),
+          throughOpeningsForWall(selectedWallText.wallId)
         )
       : { xMm: 0, boundaryKind: "wall" as const };
   // Opening selection also represents floor blocked zones; ids are globally unique.
@@ -589,7 +596,8 @@ export function InspectorPane({
     lastInsetAnchor,
     lastArrangeMode,
     lastEvenZone,
-    partitionNeighbors: partitionNeighborShimsForWall(arrangeWall?.id)
+    partitionNeighbors: partitionNeighborShimsForWall(arrangeWall?.id),
+    throughWallOpenings: throughOpeningsForWall(arrangeWall?.id)
   });
 
   // Distinct artwork records behind the current multi-selection, for the bulk

@@ -115,6 +115,7 @@ import {
 import type { FloorObjectRotateDragState, ToolGhostState } from "./types";
 import { selectLegacyFloor } from "../../../domain/floorplan/legacyFloor";
 import { getFloorPlanBounds, getHangableSurfaces, getPartitions } from "../../../domain/floorplan/floorViews";
+import { throughOpeningsBySurface } from "../../../domain/floorplan/throughOpenings";
 
 // Selected-room resize handle size in screen pixels.
 const SELECTED_HANDLE_PX = 10;
@@ -938,10 +939,14 @@ export function PlanView({
 
   // Interaction-only geometry: snapping measures framed artwork edges without
   // changing persisted data or the selection geometry owned by a later phase.
+  // Include through openings so snapping along a shared wall's far face sees
+  // doors and windows stored on the other face too.
   const snappingWallObjects = useMemo(
-    () =>
-      project.wallObjects.map((object) => withArtworkFootprintFromMap(object, artworksById)),
-    [project.wallObjects, artworksById]
+    () => [
+      ...project.wallObjects.map((object) => withArtworkFootprintFromMap(object, artworksById)),
+      ...Array.from(throughOpeningsBySurface(project.floor, project.wallObjects).values()).flat()
+    ],
+    [project.floor, project.wallObjects, artworksById]
   );
 
   // Room membership per floor object, for floorAlign filtering (Phase 4):

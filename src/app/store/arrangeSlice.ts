@@ -9,6 +9,7 @@ import {
   type BoundaryDetection
 } from "../../domain/placement/arrangeOnWall";
 import { derivePartitionNeighborShimsForFloorWall } from "../../domain/placement/partitionNeighbors";
+import { sameSurfaceObjects } from "../../domain/floorplan/throughOpenings";
 import { withArtworkFootprintFromMap } from "../../domain/framing";
 import type { Project, WallObjectBase } from "../../domain/project";
 import { getProjectWalls } from "../projectWalls";
@@ -206,11 +207,8 @@ export function createArrangeSlice(
       // to the wall end. Shims are plain WallObjectBase, invisible to everything
       // downstream except as spacing boundaries — nothing here can move them.
       const others: WallObjectBase[] = [
-        ...project.wallObjects
-          .filter(
-            (wallObject) =>
-              wallObject.wallId === wall.id && !selectedIds.includes(wallObject.id)
-          )
+        ...sameSurfaceObjects(project.floor, project.wallObjects, wall.id)
+          .filter((wallObject) => !selectedIds.includes(wallObject.id))
           .map(withResolvedArtworkFootprint),
         ...derivePartitionNeighborShimsForFloorWall(project.floor, wall.id)
       ];
@@ -413,11 +411,8 @@ export function createArrangeSlice(
       // Same neighbour set as beginArrangeSession, partitions included: an
       // explicit action answers the same whether or not ghosts are painted.
       const others: WallObjectBase[] = [
-        ...project.wallObjects
-          .filter(
-            (wallObject) =>
-              wallObject.wallId === wall.id && !selectedIds.includes(wallObject.id)
-          )
+        ...sameSurfaceObjects(project.floor, project.wallObjects, wall.id)
+          .filter((wallObject) => !selectedIds.includes(wallObject.id))
           .map(withResolvedArtworkFootprint),
         ...derivePartitionNeighborShimsForFloorWall(project.floor, wall.id)
       ];

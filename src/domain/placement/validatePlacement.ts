@@ -1,7 +1,7 @@
 import type { WallWithGeometry } from "../geometry/walls";
 import type { Project, WallObject } from "../project";
 import { doWallObjectsOverlap } from "./collision";
-import { getOverlapRule } from "./overlapPolicy";
+import { getOverlapRule, isBlockingKind } from "./overlapPolicy";
 import { getSurfaces } from "../floorplan/floorViews";
 import { sameSurfaceObjects, throughCopyOf } from "../floorplan/throughOpenings";
 
@@ -168,11 +168,7 @@ function validateFarFaceCollisions(
   const copy = throughCopyOf(project.floor, project.wallObjects, wallObject.id);
   if (!copy) return [];
   const farObjects = project.wallObjects.filter(
-    (other) =>
-      other.wallId === copy.wallId &&
-      other.kind !== "door" &&
-      other.kind !== "window" &&
-      other.kind !== "blocked-zone"
+    (other) => other.wallId === copy.wallId && !isBlockingKind(other.kind)
   );
   return validateWallObjectCollisions(copy, farObjects).map((warning) => ({
     ...warning,

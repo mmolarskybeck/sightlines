@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WallWithGeometry } from "../../domain/geometry/walls";
 import type { PartitionNeighborShim } from "../../domain/placement/partitionNeighbors";
-import type { Artwork, ArtworkWallObject } from "../../domain/project";
+import type { Artwork, ArtworkWallObject, WallObject } from "../../domain/project";
 import { deriveArrangeReadout } from "./arrangeReadout";
 
 const WALL: WallWithGeometry = {
@@ -103,6 +103,45 @@ describe("deriveArrangeReadout", () => {
       // left member's outer edge 600, slab's right edge 500.
       leftEdgeDistanceMm: 100,
       // The bay defaults the even zone to "open".
+      evenZone: "open"
+    });
+  });
+
+  it("reports a through opening from the other face as a boundary", () => {
+    const left = member("left", "art-left", 800);
+    const right = member("right", "art-right", 1400);
+    // Door stored on the wall's other face, already mirrored into this face's frame
+    // (spanning 100..500).
+    const throughDoor: WallObject = {
+      id: "d1",
+      kind: "door",
+      wallId: WALL.id,
+      xMm: 300,
+      yMm: 1050,
+      widthMm: 400,
+      heightMm: 2100,
+      blocksPlacement: true
+    };
+
+    const readout = deriveArrangeReadout({
+      arrangeWall: WALL,
+      arrangeMembers: [left, right],
+      activeArrangeSession: null,
+      selectedArtworkMembers: [left, right],
+      wallObjects: [left, right],
+      selectedObjectIds: [left.id, right.id],
+      artworksById: new Map(),
+      lastInsetAnchor: "both",
+      lastArrangeMode: "inset",
+      lastEvenZone: null,
+      throughWallOpenings: [throughDoor]
+    });
+
+    expect(readout).toMatchObject({
+      leftBoundary: { type: "object", kind: "door", name: "Door" },
+      rightBoundary: { type: "wall" },
+      // left member's outer edge 600, door's right edge 500.
+      leftEdgeDistanceMm: 100,
       evenZone: "open"
     });
   });
